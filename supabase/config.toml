@@ -28,3 +28,8 @@ verify_jwt = false
 
 [functions.delete-user]
 verify_jwt = false
+
+# Porta de entrada do dono da gleba para a pagina do proprietario (/p/<identificador>): ele nao tem login.
+# A funcao confere a senha no banco (perdigueiro.proposta_painel_abrir) com a service role.
+[functions.proposta-abrir]
+verify_jwt = false

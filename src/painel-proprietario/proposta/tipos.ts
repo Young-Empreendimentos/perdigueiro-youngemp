@@ -1,0 +1,161 @@
+/* Tipos da proposta. Percentuais são frações (0,25 = 25%). Datas "AAAA-MM-DD". Valores em reais de hoje.
+
+   Há dois formatos, de propósito:
+   - Proposta: o cadastro completo, que só a Young vê (gerador interno).
+   - PacoteCliente: o que a página do proprietário recebe. É montado campo a campo em pacote.ts;
+     nada do cadastro interno passa para ele por acaso. */
+import type { Cenario } from "../motor/tipos";
+
+export type { Cenario };
+
+/* Régua: valor de referência da Young e a faixa em que o proprietário pode simular. */
+export interface Faixa { ref: number; min: number; max: number }
+
+export interface Financiamento {
+  pct: number;       // parte das vendas a prazo que segue por este tipo
+  entrada: number;   // entrada, como fração do valor do lote
+  parcelas: number;  // parcelas mensais
+  jurosAno: number;  // juros ao ano, acima da correção monetária
+}
+
+export interface CenarioVenda {
+  lancPct: number;                 // fração dos lotes vendida no lançamento (primeiro mês de vendas)
+  modoRitmo: "prazo" | "ritmo";    // depois do lançamento: prazo para vender o resto, ou lotes por mês
+  prazoMeses: number;
+  vendasMes: number;
+  vistaPct: number;                // parte das vendas paga à vista
+  financiamentos: Financiamento[]; // até três tipos
+}
+
+export interface Fase {
+  nome: string;
+  parte: number;             // parte da área da gleba nesta fase (as partes são normalizadas pela soma)
+  mesesAposPrimeira: number; // meses entre o início das vendas da primeira fase e o desta
+}
+
+export interface Impostos { pis: number; cofins: number; csll: number; irpj: number; irpjAdicional: number }
+
+export interface Deducoes { taxaAdm: number; comissao: number; impostos: Impostos }
+
+export interface Etapa { nome: string; meses: number }
+
+export interface Amostra {
+  id: string;
+  nome: string;
+  tipo: string;
+  preco: number;
+  tamanhoM2: number;
+  condicoes: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface ClasseRenda { nome: string; rendaRef: number } // renda familiar mensal de referência da classe
+
+export interface Aderencia {
+  entradaPct: number;
+  prazoMeses: number;
+  jurosAno: number;
+  comprometimento: number;   // parte da renda familiar que a parcela pode ocupar
+  classes: ClasseRenda[];    // da mais alta para a mais baixa
+  fonteClasses: string;
+}
+
+export type SituacaoRegularizacao = "necessaria" | "nao_necessaria" | "a_verificar";
+export interface Regularizacao { item: string; situacao: SituacaoRegularizacao; nota: string }
+
+export type TipoEmpreendimento = "loteamento" | "condominio";
+export type ConversaoJuros = "efetiva" | "simples"; // efetiva: (1+i)^(1/12)−1; simples: i÷12
+
+export interface Lancamento { ano: number; nome: string; cidade: string; lotes: number; vendasLancamento: number; video: string }
+export interface Empreendimento { nome: string; cidade: string }
+export interface Indicador { valor: string; rotulo: string }
+
+/* Conteúdo institucional: igual em todas as propostas, editável na tela "Institucional" do gerador. */
+export interface Institucional {
+  apresentacao: string[];
+  indicadores: Indicador[];
+  seloGptw: boolean;
+  lancamentos: Lancamento[];
+  portfolio: Empreendimento[];
+  cidades: string[];
+}
+
+export interface Responsavel { nome: string; cargo: string; contato: string }
+
+export interface Proposta {
+  id: string;
+  slug: string;               // identificador do link
+  ficticia: boolean;          // proposta de exemplo, com dados inventados
+  criadaEm: string;
+  atualizadaEm: string;
+
+  proprietario: string;
+  cidade: string;
+  gleba: string;              // como a área é chamada na proposta
+  lat: number | null;
+  lng: number | null;
+  tipo: TipoEmpreendimento;
+  permutaPct: number;
+  areaGlebaM2: number;
+
+  aproveitamento: Faixa;      // fração da gleba que vira lote
+  tamanhoLote: Faixa;         // m²
+  valorLote: Faixa;           // valor médio de venda, à vista
+
+  fases: Fase[];
+  cenarios: Record<Cenario, CenarioVenda>;
+  conversaoJuros: ConversaoJuros;
+  deducoes: Deducoes;
+  cronograma: Etapa[];        // licenciamento, antes do início das vendas
+  dataProposta: string;
+  validade: string;
+
+  pesquisa: { nome: string; data: string; origemId: string | null; amostras: Amostra[] };
+  aderencia: Aderencia;
+  regularizacoes: Regularizacao[];
+
+  /* Custo base de implantação: dado interno. Só chega ao proprietário se o módulo de custos estiver ligado. */
+  custoBase: { loteamentoPorM2: number; condominioPorLote: number };
+  modulos: { mercado: boolean; custos: boolean; ipca: boolean };
+  custos: { cidadeReferencia: string; obrasEspeciais: number; notaObrasEspeciais: string };
+  ipcaAno: number;            // estimativa usada na opção "corrigir pelo IPCA"
+
+  responsavel: Responsavel;
+  notasInternas: string;      // nunca vai para a página do proprietário
+}
+
+/* O que a página do proprietário recebe. */
+export interface PacoteCliente {
+  versao: 1;
+  slug: string;
+  ficticia: boolean;
+  proprietario: string;
+  cidade: string;
+  gleba: string;
+  lat: number | null;
+  lng: number | null;
+  tipo: TipoEmpreendimento;
+  permutaPct: number;
+  areaGlebaM2: number;
+  aproveitamento: Faixa;
+  tamanhoLote: Faixa;
+  valorLote: Faixa;
+  fases: Fase[];
+  cenarios: Record<Cenario, CenarioVenda>;
+  conversaoJuros: ConversaoJuros;
+  deducoes: Deducoes;
+  cronograma: Etapa[];
+  dataProposta: string;
+  validade: string;
+  mercado: { nome: string; data: string; amostras: Amostra[] } | null;
+  aderencia: Aderencia;
+  regularizacoes: Regularizacao[];
+  custos: { porM2: number | null; porLote: number | null; cidadeReferencia: string; obrasEspeciais: number; notaObrasEspeciais: string } | null;
+  ipcaAno: number | null;
+  responsavel: Responsavel;
+  institucional: Institucional;
+}
+
+/* Valores escolhidos nas réguas. */
+export interface Ajustes { aproveitamento: number; tamanhoLote: number; valorLote: number }
