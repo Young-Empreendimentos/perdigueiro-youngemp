@@ -40,16 +40,17 @@ export const DEDUCOES_PADRAO: Deducoes = {
    - devolução: exceção e pequena. Combinada em 25 de 461 cancelados; perto de 7% do pago na desistência e zero na
      consolidação. A conta de devoluções soma R$ 422 mil em sete anos (R$ 138 mil são do Itaqui). Daí a retenção
      sugerida de 90%, um pouco abaixo do histórico porque há devoluções fora dessa conta e outras a caminho.
-   - custos: não ficam separados nos dados. Consolidação e leilão custam perto de R$ 3 mil a R$ 5 mil por processo
-     (ITBI, registro, editais, leiloeiro a R$ 1.000), em cerca de um terço dos distratos.
+   - custos: não ficam separados nos dados. Eduardo (01/12/2026): 3,5% do valor do imóvel na média, porque a
+     consolidação paga ITBI, normalmente de 2%, mais emolumentos e leilão.
    - comissão: a já paga não é estornada e a ainda não paga é cancelada. Nos contratos cancelados, R$ 60 mil pagos
      contra R$ 150 mil cancelados: perto de 30% da comissão chega a ser paga.
    - lote distratado é revendido em cerca de 4 meses (mediana), por preço parecido.
-   A CONFIRMAR com Eduardo: se a comissão paga é descontada do corretor de outra forma; se o repasse ao proprietário
-   é sobre o recebido líquido de devoluções; o custo unitário de consolidação e leilão. */
+   Regras confirmadas por Eduardo em 01/12/2026: a comissão não é estornada no distrato; o proprietário recebe sobre
+   a receita líquida das devoluções (a devolução é uma dedução da receita, dividida no percentual dele); e a comissão
+   da revenda é paga normalmente. */
 export const RAZAO_DE_VENDA_PADRAO: Record<Cenario, number> = { pessimista: 1.5, realista: 1.3, otimista: 1.15 };
 export const DISTRATOS_PADRAO: Distratos = {
-  ativo: false, mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.9, custoPct: 0.015, comissaoPagaPct: 0.3, mesesAteRevenda: 4,
+  ativo: false, mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.9, custoPct: 0.035, comissaoPagaPct: 0.3, mesesAteRevenda: 4,
 };
 
 /* Calculadora de aderência. Prazo, entrada, juros e comprometimento: os da seção 5 da carta.

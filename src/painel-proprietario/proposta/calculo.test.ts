@@ -174,7 +174,7 @@ describe("distratos (opcional)", () => {
   });
   it("ligados: vão para o proprietário só as premissas, sem a marca interna de ligado", () => {
     const pacote = montarPacote(ligado, INSTITUCIONAL_PADRAO);
-    expect(pacote.distratos).toEqual({ mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.9, custoPct: 0.015, comissaoPagaPct: 0.3, mesesAteRevenda: 4 });
+    expect(pacote.distratos).toEqual({ mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.9, custoPct: 0.035, comissaoPagaPct: 0.3, mesesAteRevenda: 4 });
     expect(pacote.cenarios.realista.razaoVenda).toBe(1.3);
     // a página calcula igual ao painel
     expect(fluxoFinanceira(pacote, referencia(pacote), pacote.cenarios.realista).total).toBeCloseTo(f.total, 6);
@@ -194,9 +194,9 @@ describe("distratos (opcional)", () => {
     });
     for (const v of [l.receita, l.devolucao, l.custoDistrato, f.lotesMes, f.distratosMes]) expect(v.length).toBe(f.mensal.length);
   });
-  it("cada distrato: 10% do lote recebido, 10% disso devolvido, 1,5% do lote de custo e 30% da comissão paga", () => {
+  it("cada distrato: 10% do lote recebido, 10% disso devolvido, 3,5% do lote de custo e 30% da comissão paga", () => {
     expect(f.devolucao).toBeCloseTo(f.distratos * lote * 0.1 * 0.1, 2);
-    expect(f.custoDistrato).toBeCloseTo(f.distratos * lote * 0.015, 2);
+    expect(f.custoDistrato).toBeCloseTo(f.distratos * lote * 0.035, 2);
     expect(f.comissao).toBeCloseTo(0.06 * lote * (264 + 0.3 * f.distratos), 2);
     // sem informar a parte paga, vale a comissão cheia em toda venda
     const cheia: Proposta = { ...ligado, distratos: { ...ligado.distratos, comissaoPagaPct: undefined } };
@@ -205,9 +205,8 @@ describe("distratos (opcional)", () => {
     // o primeiro distrato acontece 18 meses depois da primeira venda
     expect(f.distratosMes.findIndex((x) => x > 0)).toBe(18 + 18);
   });
-  it("efeito para o proprietário: total um pouco maior (a retenção supera comissão e custos), recebimento mais tarde", () => {
-    expect(f.total / sem.total).toBeGreaterThan(1);
-    expect(f.total / sem.total).toBeLessThan(1.05);
+  it("efeito para o proprietário: total parecido (a retenção quase empata com comissão e custos), recebimento mais tarde", () => {
+    expect(Math.abs(f.total / sem.total - 1)).toBeLessThan(0.03);
     const ate = (g: typeof f, meses: number) => soma(g.mensal.slice(0, 18 + meses));
     expect(ate(f, 36) / f.total).toBeLessThan(ate(sem, 36) / sem.total);
     expect(f.ultimoMes!).toBeGreaterThan(sem.ultimoMes!);
