@@ -6,13 +6,15 @@ import { INSTITUCIONAL_PADRAO, propostaDeExemplo } from "@/painel-proprietario/p
 
 /**
  * Só em desenvolvimento (/dev/painel-proprietario): o painel do proprietário com a proposta fictícia, sem login e
- * sem banco. Serve para ver e mexer na tela sem tocar em proposta de verdade. Nada é gravado; "publicar" só simula.
+ * sem banco. Serve para ver e mexer na tela sem tocar em proposta de verdade. Nada é gravado; "publicar" só simula
+ * (inclusive o fechamento do painel; aqui todo mundo é administrador e pode reabrir).
  * A rota não existe no build de produção (ver App.tsx).
  */
 export default function PainelProprietarioDemo() {
   const [painel, setPainel] = useState(() => propostaDeExemplo());
-  const [institucional, setInstitucional] = useState(() => structuredClone(INSTITUCIONAL_PADRAO));
+  const [institucional] = useState(() => structuredClone(INSTITUCIONAL_PADRAO));
   const [publicacao, setPublicacao] = useState<InfoPublicacao | null>(null);
+  const [fechadoEm, setFechadoEm] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 p-6">
       <Alert>
@@ -20,10 +22,15 @@ export default function PainelProprietarioDemo() {
         <AlertDescription>Nomes, áreas, preços e pesquisa de mercado são inventados. Nada é gravado e o link gerado não abre.</AlertDescription>
       </Alert>
       <PainelEditor
-        painel={painel} onChange={setPainel} institucional={institucional} onChangeInstitucional={setInstitucional} origem={null}
-        publicacao={publicacao}
-        publicar={async () => setPublicacao({ publicadaEm: new Date().toISOString(), validade: painel.validade, aberturas: 0, ultimaAbertura: null, senhasErradas: 0, bloqueadaAte: null })}
+        painel={painel} onChange={setPainel} institucional={institucional} origem={null}
+        publicacao={publicacao} fechadoEm={fechadoEm} admin
+        publicar={async () => {
+          const agora = new Date().toISOString();
+          setPublicacao({ publicadaEm: agora, validade: painel.validade, aberturas: 0, ultimaAbertura: null, senhasErradas: 0, bloqueadaAte: null });
+          setFechadoEm((f) => f ?? agora);
+        }}
         tirarDoAr={async () => setPublicacao(null)}
+        reabrir={async () => setFechadoEm(null)}
       />
     </div>
   );

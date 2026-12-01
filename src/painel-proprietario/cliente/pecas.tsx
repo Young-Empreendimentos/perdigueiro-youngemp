@@ -1,20 +1,32 @@
 /* Peças de interface da página do proprietário. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import type { Faixa } from "../proposta/tipos";
+import { T, useEdicao } from "./edicao";
 
 export function Logo({ className = "" }: { className?: string }) {
   return <span className={"logo " + className} role="img" aria-label="Young Empreendimentos" />;
 }
 
-export function Secao({ id, numero, titulo, resumo, children }: { id: string; numero: string; titulo: string; resumo?: string; children: ReactNode }) {
+/* Seção da página. O título e o resumo são textos editáveis (chaves "<id>.titulo" e "<id>.resumo").
+   Seção oculta não aparece para o proprietário; na prévia com edição, aparece recolhida, com o botão de mostrar. */
+export function Secao({ id, numero, comResumo = true, children }: { id: string; numero: string; comResumo?: boolean; children: ReactNode }) {
+  const e = useEdicao();
+  const oculta = e.ocultas.includes(id);
+  if (oculta && !e.ativa) return null;
   return (
-    <section id={id} className="secao" aria-labelledby={id + "-t"}>
+    <section id={id} className={"secao" + (oculta ? " secao-oculta" : "")} aria-labelledby={id + "-t"}>
       <header className="secao-cab">
         <span className="secao-num">{numero}</span>
-        <h2 id={id + "-t"}>{titulo}</h2>
-        {resumo && <p className="secao-resumo">{resumo}</p>}
+        <T k={id + ".titulo"} como="h2" />
+        {comResumo && !oculta && <T k={id + ".resumo"} como="p" className="secao-resumo" />}
+        {e.ativa && (
+          <button type="button" className="secao-olho" onClick={() => e.alternar(id)} aria-pressed={oculta}>
+            {oculta ? <><Eye size={15} aria-hidden="true" /> Mostrar a seção</> : <><EyeOff size={15} aria-hidden="true" /> Ocultar a seção inteira</>}
+          </button>
+        )}
       </header>
-      {children}
+      {oculta ? <p className="bloco-oculto-nota">Seção oculta: o proprietário não vê nada daqui.</p> : children}
     </section>
   );
 }
@@ -33,7 +45,7 @@ export function Aviso({ children, tom = "neutro" }: { children: ReactNode; tom?:
   return <p className={"aviso " + tom}>{children}</p>;
 }
 
-export function Segmentado<T extends string>({ opcoes, valor, onChange, rotulo }: { opcoes: { id: T; nome: string }[]; valor: T; onChange: (v: T) => void; rotulo: string }) {
+export function Segmentado<V extends string>({ opcoes, valor, onChange, rotulo }: { opcoes: { id: V; nome: string }[]; valor: V; onChange: (v: V) => void; rotulo: string }) {
   return (
     <div className="segmentado" role="group" aria-label={rotulo}>
       {opcoes.map((o) => (
@@ -48,7 +60,7 @@ export function Segmentado<T extends string>({ opcoes, valor, onChange, rotulo }
 /* Régua limitada à faixa definida pela Young, com a marca do valor de referência. */
 export function Regua({ rotulo, valor, faixa, passo, formato, formatoPe, onChange, ajuda }: {
   rotulo: string; valor: number; faixa: Faixa; passo: number; formato: (v: number) => string; formatoPe?: (v: number) => string;
-  onChange: (v: number) => void; ajuda?: string;
+  onChange: (v: number) => void; ajuda?: ReactNode;
 }) {
   const pe = formatoPe ?? formato;
   const fixa = !(faixa.max > faixa.min);
@@ -91,8 +103,8 @@ export function Regua({ rotulo, valor, faixa, passo, formato, formatoPe, onChang
 }
 
 /* Largura do elemento, para desenhar gráficos na medida real da tela. */
-export function useLargura<T extends HTMLElement>(): [React.RefObject<T>, number] {
-  const ref = useRef<T>(null);
+export function useLargura<E extends HTMLElement>(): [React.RefObject<E>, number] {
+  const ref = useRef<E>(null);
   const [l, setL] = useState(0);
   useEffect(() => {
     const el = ref.current;

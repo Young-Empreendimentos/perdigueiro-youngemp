@@ -1,9 +1,9 @@
 /* Resumo para impressão ou PDF (o navegador salva em PDF pela janela de impressão).
    Regra de Eduardo: o PDF é só um resumo, sem valor de compromisso. Traz sempre os valores de referência da
    Young; o que o proprietário simulou aparece à parte, marcado como simulação, com ressalva. */
-import { dataBr, hectares, hojeIso, inteiro, m2, meses, mesCurto, NOME_CENARIO, pct, pct2, reais } from "../formato";
+import { codigoDaProposta, dataBr, hectares, hojeIso, inteiro, m2, meses, mesCurto, NOME_CENARIO, pct, pct2, reais } from "../formato";
 import { indiceMes, mesDeIndice } from "../motor/motor";
-import { fluxoFinanceira, impostoTotal, mesesLicenciamento, referencia, ritmo } from "../proposta/calculo";
+import { fluxoFinanceira, impostoTotal, mesesLicenciamento, referencia, REGIME_CURTO, ritmo } from "../proposta/calculo";
 import type { Contexto } from "./contexto";
 import { Logo } from "./pecas";
 
@@ -13,6 +13,7 @@ export function Resumo({ c }: { c: Contexto }) {
   const lic = mesesLicenciamento(p.cronograma);
   const base = indiceMes(p.dataProposta.slice(0, 7));
   const mes = (t: number | null) => (t === null ? "—" : mesCurto(mesDeIndice(base + t)));
+  const comFinanceira = c.ve("fluxo") && c.ve("fluxo.financeira");
   const cenarios = (["pessimista", "realista", "otimista"] as const).map((k) => ({ k, v: p.cenarios[k], f: fluxoFinanceira(p, ref, p.cenarios[k]) }));
   const sim = c.simulando ? fluxoFinanceira(p, c.a, c.venda) : null;
   const rSim = ritmo(c.venda, c.pr.lotes);
@@ -23,6 +24,7 @@ export function Resumo({ c }: { c: Contexto }) {
         <div>
           <h1>Resumo da proposta</h1>
           <p>{p.proprietario} · {p.cidade}{p.gleba ? " · " + p.gleba : ""}</p>
+          <p>{p.nome} · código {codigoDaProposta(p.slug)}</p>
           <p>Apresentada em {dataBr(p.dataProposta)} · válida até {dataBr(p.validade)}</p>
         </div>
       </header>
@@ -40,28 +42,33 @@ export function Resumo({ c }: { c: Contexto }) {
           <tr><td>Área da gleba</td><td>{hectares(p.areaGlebaM2)} ({m2(p.areaGlebaM2)})</td></tr>
           <tr><td>Aproveitamento em lotes</td><td>{pct(ref.aproveitamento)}</td></tr>
           <tr><td>Tamanho médio do lote</td><td>{m2(ref.tamanhoLote)}</td></tr>
-          <tr><td>Valor médio de venda do lote</td><td>{reais(ref.valorLote)}</td></tr>
+          <tr><td>Valor de venda por m² de lote</td><td>{reais(ref.valorM2)}</td></tr>
+          <tr><td>Valor médio do lote</td><td>{reais(prRef.valorLote)}</td></tr>
           <tr><td>Total de lotes</td><td>{inteiro(prRef.lotes)}</td></tr>
           <tr><td>Lotes do proprietário (permuta física)</td><td>{inteiro(prRef.lotesProprietario)}</td></tr>
           <tr><td>Valor estimado dos lotes do proprietário</td><td>{reais(prRef.vgvProprietario)}</td></tr>
         </tbody>
       </table>
 
-      <h2>Permuta financeira: repasses estimados, em reais de hoje</h2>
-      <table>
-        <thead><tr><th>Cenário</th><th>Vendas no lançamento</th><th>Prazo de vendas</th><th>Primeiro repasse</th><th>Último repasse</th><th className="num">Total estimado</th></tr></thead>
-        <tbody>
-          {cenarios.map(({ k, v, f }) => (
-            <tr key={k}>
-              <td>{NOME_CENARIO[k]}</td><td>{pct(v.lancPct, 0)}</td><td>{meses(f.mesesDeVenda)}</td><td>{mes(f.primeiroMes)}</td><td>{mes(f.ultimoMes)}</td>
-              <td className="num">{reais(f.total)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {comFinanceira && (
+        <>
+          <h2>Permuta financeira: repasses estimados, em reais de hoje</h2>
+          <table>
+            <thead><tr><th>Cenário</th><th>Vendas no lançamento</th><th>Prazo de vendas</th><th>Primeiro repasse</th><th>Último repasse</th><th className="num">Total estimado</th></tr></thead>
+            <tbody>
+              {cenarios.map(({ k, v, f }) => (
+                <tr key={k}>
+                  <td>{NOME_CENARIO[k]}</td><td>{pct(v.lancPct, 0)}</td><td>{meses(f.mesesDeVenda)}</td><td>{mes(f.primeiroMes)}</td><td>{mes(f.ultimoMes)}</td>
+                  <td className="num">{reais(f.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       <p className="resumo-nota">
-        Licenciamento estimado em {meses(lic)}; início das vendas previsto para {mes(lic)}. Deduções na permuta financeira: taxa de administração de {pct2(p.deducoes.taxaAdm)},
-        comissão de venda de {pct2(p.deducoes.comissao)} e impostos de {pct2(impostoTotal(p.deducoes.impostos))}.
+        Licenciamento estimado em {meses(lic)}; início das vendas previsto para {mes(lic)}.
+        {comFinanceira && ` Deduções na permuta financeira: taxa de administração de ${pct2(p.deducoes.taxaAdm)}, comissão de venda de ${pct2(p.deducoes.comissao)} e impostos de ${pct2(impostoTotal(p.deducoes))} (${REGIME_CURTO[p.deducoes.regime]}).`}
       </p>
 
       {sim && (
@@ -75,11 +82,16 @@ export function Resumo({ c }: { c: Contexto }) {
             <tbody>
               <tr><td>Aproveitamento em lotes</td><td>{pct(c.a.aproveitamento)}</td></tr>
               <tr><td>Tamanho médio do lote</td><td>{m2(c.a.tamanhoLote)}</td></tr>
-              <tr><td>Valor médio de venda do lote</td><td>{reais(c.a.valorLote)}</td></tr>
+              <tr><td>Valor de venda por m² de lote</td><td>{reais(c.a.valorM2)}</td></tr>
+              <tr><td>Valor médio do lote</td><td>{reais(c.pr.valorLote)}</td></tr>
               <tr><td>Total de lotes / lotes do proprietário</td><td>{inteiro(c.pr.lotes)} / {inteiro(c.pr.lotesProprietario)}</td></tr>
               <tr><td>Valor estimado dos lotes do proprietário</td><td>{reais(c.pr.vgvProprietario)}</td></tr>
-              <tr><td>Vendas consideradas (cenário {NOME_CENARIO[c.cenario].toLowerCase()}{c.velocidadeMexida ? ", velocidade alterada" : ""})</td><td>{pct(c.venda.lancPct, 0)} no lançamento; resto em {meses(rSim.prazoMeses)}</td></tr>
-              <tr><td>Permuta financeira: total estimado, em reais de hoje</td><td>{reais(sim.total)}</td></tr>
+              {comFinanceira && (
+                <>
+                  <tr><td>Vendas consideradas (cenário {NOME_CENARIO[c.cenario].toLowerCase()}{c.velocidadeMexida ? ", velocidade alterada" : ""})</td><td>{pct(c.venda.lancPct, 0)} no lançamento; resto em {meses(rSim.prazoMeses)}</td></tr>
+                  <tr><td>Permuta financeira: total estimado, em reais de hoje</td><td>{reais(sim.total)}</td></tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>

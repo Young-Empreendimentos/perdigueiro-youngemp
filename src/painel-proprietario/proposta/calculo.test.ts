@@ -2,13 +2,16 @@
    de caixa" e a carta-proposta modelo) ou inventados: não são premissas de nenhum negócio. */
 import { describe, expect, it } from "vitest";
 import planilha from "./planilha-cenarios";
+import { limparOcultas, visivel } from "./blocos";
 import {
-  aderencia, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, limitesDeVelocidade,
-  mesesLicenciamento, porAno, produto, referencia, ritmo, termometro,
+  aderencia, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
+  mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote,
 } from "./calculo";
 import { margemInterna } from "./interno";
 import { ADERENCIA_PADRAO, CRONOGRAMA_PADRAO, DEDUCOES_PADRAO, INSTITUCIONAL_PADRAO, propostaDeExemplo, propostaNova } from "./padrao";
+import { normalizarInstitucional, normalizarPainel } from "./normalizar";
 import { montarPacote, pendencias } from "./pacote";
+import { juntarTextos, molde, preencher, TEXTOS, textoPadrao } from "./textos";
 import type { CenarioVenda, Proposta } from "./tipos";
 
 const soma = (v: number[]) => v.reduce((a, b) => a + b, 0);
@@ -18,14 +21,16 @@ const soma = (v: number[]) => v.reduce((a, b) => a + b, 0);
    administração; comissão de 6% sobre a venda, no mês da venda; imposto de 6% sobre o recebido; vendas à
    vista mais dois financiamentos em tabela Price (60 e 120 meses). Os valores dela são NOMINAIS: a taxa
    mensal é 1% (12% ao ano ÷ 12) mais 0,4% (IPCA de 4,9% ao ano ÷ 12, arredondado), ou seja, 1,4% ao mês.
-   A primeira coluna é um mês sem vendas; as vendas começam na segunda. */
+   A primeira coluna é um mês sem vendas; as vendas começam na segunda.
+   O painel usa sempre taxa efetiva (decisão de Eduardo em 01/12/2026); para reproduzir a planilha, que divide a
+   taxa anual por 12, o teste informa a taxa anual efetiva equivalente à taxa mensal dela.
+   O lote de R$ 130 mil entra como 250 m² a R$ 520 por m². */
 const daPlanilha = (): Proposta => ({
   ...propostaNova(),
   permutaPct: 0.21, areaGlebaM2: 210000, dataProposta: "2026-01-01",
-  aproveitamento: { ref: 0.5, min: 0.5, max: 0.5 }, tamanhoLote: { ref: 250, min: 250, max: 250 }, valorLote: { ref: 130000, min: 130000, max: 130000 },
-  conversaoJuros: "simples",
+  aproveitamento: { ref: 0.5, min: 0.5, max: 0.5 }, tamanhoLote: { ref: 250, min: 250, max: 250 }, valorM2: { ref: 520, min: 520, max: 520 },
   cronograma: [{ nome: "mês sem vendas", meses: 1 }],
-  deducoes: { taxaAdm: 0.0755, comissao: 0.06, impostos: { pis: 0.06, cofins: 0, csll: 0, irpj: 0, irpjAdicional: 0 } },
+  deducoes: { taxaAdm: 0.0755, comissao: 0.06, regime: "presumido", retPct: 0.04, impostos: { pis: 0.06, cofins: 0, csll: 0, irpj: 0, irpjAdicional: 0 } },
 });
 const cen = (lotesLanc: number, prazo: number, vista: number, parte1: number, entrada1: number, entrada2: number, jurosAno: number): CenarioVenda => ({
   lancPct: lotesLanc / 420, modoRitmo: "prazo", prazoMeses: prazo, vendasMes: 0, vistaPct: vista,
@@ -34,8 +39,8 @@ const cen = (lotesLanc: number, prazo: number, vista: number, parte1: number, en
     { pct: 1 - parte1, entrada: entrada2, parcelas: 120, jurosAno },
   ],
 });
-const NOMINAL = 0.168; // 1,4% ao mês × 12
-const REAL = 0.12;     // 1% ao mês × 12: os mesmos juros, sem o IPCA embutido
+const NOMINAL = Math.pow(1.014, 12) - 1; // taxa efetiva ao ano equivalente a 1,4% ao mês
+const REAL = Math.pow(1.01, 12) - 1;     // equivalente a 1% ao mês: os mesmos juros, sem o IPCA embutido
 
 describe("conferência contra a planilha de cenários", () => {
   const p = daPlanilha();
@@ -116,9 +121,19 @@ describe("produto e permuta física", () => {
     // 120.000 m² × 55% ÷ 250 m² = 264 lotes; 20% = 52,8 → 53 lotes
     expect(pr.lotes).toBe(264);
     expect(pr.lotesProprietario).toBe(53);
+    expect(pr.valorLote).toBe(120000);          // 250 m² × R$ 480
     expect(pr.vgvProprietario).toBe(53 * 120000);
     expect(pr.valorM2).toBe(480);
     expect(pr.porHectare).toBeCloseTo((53 * 120000) / 12, 6);
+  });
+  it("o valor do lote acompanha o tamanho: lote maior, lote mais caro (régua por m²)", () => {
+    const a = referencia(p);
+    expect(valorDoLote(a)).toBe(120000);
+    const maior = produto(p, { ...a, tamanhoLote: 300 });
+    expect(maior.valorLote).toBe(300 * 480);
+    expect(maior.lotes).toBe(220);                       // 66.000 m² ÷ 300 m²
+    // O VGV total não muda com o tamanho do lote: é a área vendável vezes o valor por m².
+    expect(maior.vgv).toBeCloseTo(produto(p, a).vgv, 6);
   });
   it("várias fases: lotes somados por fase e vendas da segunda fase defasadas", () => {
     const q: Proposta = { ...p, fases: [{ nome: "Fase 1", parte: 0.5, mesesAposPrimeira: 0 }, { nome: "Fase 2", parte: 0.5, mesesAposPrimeira: 24 }] };
@@ -199,28 +214,51 @@ describe("pacote do proprietário", () => {
   const p = propostaDeExemplo();
   it("não leva dado interno", () => {
     const texto = JSON.stringify(montarPacote(p, INSTITUCIONAL_PADRAO));
-    for (const chave of ["custoBase", "notasInternas", "origemId", "loteamentoPorM2", "condominioPorLote", "modulos", "criadaEm", "atualizadaEm", "ex-1"]) {
+    for (const chave of ["custoBase", "notasInternas", "origemId", "loteamentoPorM2", "condominioPorLote", "modulos", "criadaEm", "atualizadaEm", "ex-1", "esquema"]) {
       expect(texto).not.toContain(chave);
     }
     expect(texto).not.toContain(p.notasInternas);
   });
   it("tem exatamente os campos previstos", () => {
     expect(Object.keys(montarPacote(p, INSTITUCIONAL_PADRAO)).sort()).toEqual([
-      "aderencia", "aproveitamento", "areaGlebaM2", "cenarios", "cidade", "conversaoJuros", "cronograma", "custos", "dataProposta",
-      "deducoes", "ficticia", "fases", "gleba", "institucional", "ipcaAno", "lat", "lng", "mercado", "permutaPct", "proprietario",
-      "regularizacoes", "responsavel", "slug", "tamanhoLote", "tipo", "validade", "valorLote", "versao",
+      "aderencia", "aproveitamento", "areaGlebaM2", "cenarios", "cidade", "cronograma", "custos", "dataProposta",
+      "deducoes", "ficticia", "fases", "gleba", "institucional", "ipcaAno", "lat", "lng", "mercado", "nome", "ocultas", "permutaPct", "proprietario",
+      "regularizacoes", "responsavel", "slug", "tamanhoLote", "textos", "tipo", "validade", "valorM2", "versao",
     ].sort());
+    // O institucional vai sem os textos e as seções ocultas do padrão (os textos já vão juntados em `textos`).
+    expect(Object.keys(montarPacote(p, INSTITUCIONAL_PADRAO).institucional).sort()).toEqual(
+      ["apresentacao", "cidades", "indicadores", "lancamentos", "portfolio", "seloGptw", "seloGptwImagem"]);
   });
-  it("módulos opcionais: custos, mercado e IPCA só vão quando ligados", () => {
-    const desligado = montarPacote({ ...p, modulos: { mercado: false, custos: false, ipca: false } }, INSTITUCIONAL_PADRAO);
-    expect(desligado.custos).toBeNull();
-    expect(desligado.mercado).toBeNull();
-    expect(desligado.ipcaAno).toBeNull();
-    const ligado = montarPacote({ ...p, modulos: { mercado: true, custos: true, ipca: true } }, INSTITUCIONAL_PADRAO);
-    expect(ligado.custos).toEqual({ porM2: 130, porLote: null, cidadeReferencia: "Cidade Exemplo/RS", obrasEspeciais: 1500000, notaObrasEspeciais: p.custos.notaObrasEspeciais });
-    const c = custosDeObra(ligado.custos!, produto(p, referencia(p)));
+  it("bloco oculto não manda o dado: custos, mercado, IPCA, lançamentos, fotos", () => {
+    const oculto = montarPacote({ ...p, ocultas: ["mercado", "proposta.custos", "fluxo.ipca", "quem-somos.lancamentos", "quem-somos.portfolio", "proposta.regularizacoes"] }, INSTITUCIONAL_PADRAO);
+    expect(oculto.custos).toBeNull();
+    expect(oculto.mercado).toBeNull();
+    expect(oculto.ipcaAno).toBeNull();
+    expect(oculto.institucional.lancamentos).toEqual([]);
+    expect(oculto.institucional.portfolio).toEqual([]);
+    expect(oculto.regularizacoes).toEqual([]);
+    expect(JSON.stringify(oculto)).not.toContain("Ilha dos Açores");
+    const tudo = montarPacote({ ...p, ocultas: [] }, INSTITUCIONAL_PADRAO);
+    expect(tudo.custos).toEqual({ porM2: 130, porLote: null, cidadeReferencia: "Cidade Exemplo/RS", obrasEspeciais: 1500000, notaObrasEspeciais: p.custos.notaObrasEspeciais });
+    expect(tudo.mercado!.amostras.length).toBe(6);
+    expect(tudo.ipcaAno).toBe(0.049);
+    const c = custosDeObra(tudo.custos!, produto(p, referencia(p)));
     expect(c.infraestrutura).toBeCloseTo(130 * 66000, 4);
     expect(c.porLote).toBeCloseTo((130 * 66000 + 1500000) / 264, 4);
+  });
+  it("a prévia com edição recebe tudo, para o bloco oculto poder voltar com um clique", () => {
+    const previa = montarPacote({ ...p, ocultas: ["mercado", "proposta.custos"] }, INSTITUCIONAL_PADRAO, { completo: true });
+    expect(previa.mercado).not.toBeNull();
+    expect(previa.custos).not.toBeNull();
+    expect(previa.ocultas).toEqual(["mercado", "proposta.custos"]);
+  });
+  it("custos de obra ficam ocultos por padrão", () => {
+    expect(montarPacote(p, INSTITUCIONAL_PADRAO).custos).toBeNull();
+  });
+  it("textos: o da proposta vence o do padrão da Young, que vence o do sistema", () => {
+    const inst = { ...INSTITUCIONAL_PADRAO, textos: { "fecho.titulo": "Vamos conversar", "rodape.frase": "Frase da Young" } };
+    const pac = montarPacote({ ...p, textos: { "fecho.titulo": "Próximos passos desta proposta" } }, inst);
+    expect(pac.textos).toEqual({ "fecho.titulo": "Próximos passos desta proposta", "rodape.frase": "Frase da Young" });
   });
   it("proposta nova tem pendências; a de exemplo, não", () => {
     expect(pendencias(propostaNova()).length).toBeGreaterThan(3);
@@ -230,13 +268,97 @@ describe("pacote do proprietário", () => {
 
 describe("padrões e conferência interna", () => {
   it("imposto da carta: 6,73% com o adicional de IR", () => {
-    expect(impostoTotal(DEDUCOES_PADRAO.impostos)).toBeCloseTo(0.0673, 6);
+    expect(impostoTotal(DEDUCOES_PADRAO)).toBeCloseTo(0.0673, 6);
+  });
+  it("RET: alíquota única de 4% no lugar da soma dos impostos, e o repasse aumenta", () => {
+    const p = propostaDeExemplo();
+    const ret: Proposta = { ...p, deducoes: { ...p.deducoes, regime: "ret" } };
+    expect(impostoTotal(ret.deducoes)).toBe(0.04);
+    const presumido = fluxoFinanceira(p, referencia(p), p.cenarios.realista);
+    const noRet = fluxoFinanceira(ret, referencia(ret), ret.cenarios.realista);
+    expect(noRet.imposto / noRet.bruto).toBeCloseTo(0.04, 6);
+    expect(presumido.imposto / presumido.bruto).toBeCloseTo(0.0673, 6);
+    expect(noRet.total).toBeGreaterThan(presumido.total);
+    expect(pendencias({ ...ret, deducoes: { ...ret.deducoes, retPct: 0 } })).toContain("Alíquota do RET");
+  });
+  it("juros sempre em taxa efetiva: 12% ao ano = 0,949% ao mês", () => {
+    expect(jurosMensal(0.12)).toBeCloseTo(0.00948879, 7);
+    expect(Math.pow(1 + jurosMensal(0.12), 12) - 1).toBeCloseTo(0.12, 10);
   });
   it("margem interna cai quando o preço cai", () => {
     const p = propostaDeExemplo();
     const ref = margemInterna(p, referencia(p), "financeira");
-    const piso = margemInterna(p, { ...referencia(p), valorLote: p.valorLote.min }, "financeira");
+    const piso = margemInterna(p, { ...referencia(p), valorM2: p.valorM2.min }, "financeira");
     expect(ref.obra).toBeCloseTo(130 * 66000, 4);
     expect(piso.margem).toBeLessThan(ref.margem);
+  });
+});
+
+describe("seções e textos", () => {
+  it("ocultar uma seção oculta os blocos dela", () => {
+    expect(visivel([], "fluxo.financeira")).toBe(true);
+    expect(visivel(["fluxo.financeira"], "fluxo.financeira")).toBe(false);
+    expect(visivel(["fluxo"], "fluxo.financeira")).toBe(false);
+    expect(visivel(["fluxo.financeira"], "fluxo")).toBe(true);
+  });
+  it("lista de ocultos só aceita identificadores que existem, sem repetição", () => {
+    expect(limparOcultas(["mercado", "mercado", "inventado", 3, "fluxo.ipca"])).toEqual(["mercado", "fluxo.ipca"]);
+    expect(limparOcultas("mercado")).toEqual([]);
+  });
+  it("toda chave de texto é única e tem texto padrão", () => {
+    expect(new Set(TEXTOS.map((t) => t.chave)).size).toBe(TEXTOS.length);
+    for (const t of TEXTOS) expect(t.padrao.trim().length).toBeGreaterThan(0);
+  });
+  it("variáveis entre chaves são trocadas; a desconhecida fica como está", () => {
+    expect(preencher("Permuta de {permuta} em {cidade}; {naoExiste}", { permuta: "20%", cidade: "Cidade Exemplo" })).toBe("Permuta de 20% em Cidade Exemplo; {naoExiste}");
+  });
+  it("texto vazio ou igual ao do sistema não conta como alterado; chave desconhecida é descartada", () => {
+    const padrao = textoPadrao("fecho.titulo");
+    expect(juntarTextos({ "fecho.titulo": padrao, "rodape.frase": "  ", "inventada": "x", "capa.sobre": " Proposta de permuta " })).toEqual({ "capa.sobre": "Proposta de permuta" });
+    expect(molde({ "fecho.titulo": "" }, "fecho.titulo")).toBe(padrao);
+    // camada vazia não apaga o que veio do padrão da Young
+    expect(juntarTextos({ "capa.sobre": "Da Young" }, { "capa.sobre": "" })).toEqual({ "capa.sobre": "Da Young" });
+  });
+});
+
+describe("painel gravado no formato antigo", () => {
+  const antigo = () => {
+    const { valorM2, ocultas, textos, nome, esquema, ...resto } = propostaDeExemplo();
+    void valorM2; void ocultas; void textos; void nome; void esquema;
+    const { regime, retPct, ...deducoes } = resto.deducoes;
+    void regime; void retPct;
+    return { ...resto, deducoes, valorLote: { ref: 120000, min: 95000, max: 150000 }, conversaoJuros: "simples", modulos: { mercado: false, custos: true, ipca: true } };
+  };
+  it("valor do lote vira valor por m², pelo tamanho de referência", () => {
+    const p = normalizarPainel(antigo());
+    expect(p.valorM2).toEqual({ ref: 480, min: 380, max: 600 });
+    expect(produto(p, referencia(p)).valorLote).toBe(120000);
+    expect(p.esquema).toBe(2);
+    expect("valorLote" in p).toBe(false);
+    expect("conversaoJuros" in p).toBe(false);
+    expect("modulos" in p).toBe(false);
+  });
+  it("módulos viram blocos ocultos; regime começa no lucro presumido; ganha nome", () => {
+    const p = normalizarPainel(antigo());
+    expect(p.ocultas).toEqual(["mercado"]);
+    expect(p.deducoes.regime).toBe("presumido");
+    expect(p.deducoes.retPct).toBe(0.04);
+    expect(p.deducoes.taxaAdm).toBe(0.0755);
+    expect(p.nome).toMatch(/^Proposta de /);
+    expect(pendencias(p)).toEqual([]);
+  });
+  it("painel já no formato novo passa igual", () => {
+    const p = propostaDeExemplo();
+    expect(normalizarPainel(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+  it("padrão antigo ganha textos, seções ocultas e o campo de foto", () => {
+    const { textos, ocultas, seloGptwImagem, ...resto } = INSTITUCIONAL_PADRAO;
+    void textos; void ocultas; void seloGptwImagem;
+    const i = normalizarInstitucional({ ...resto, portfolio: [{ nome: "Aurora", cidade: "Sant'Ana do Livramento" }] });
+    expect(i.portfolio).toEqual([{ nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "" }]);
+    expect(i.ocultas).toEqual(["proposta.custos"]);
+    expect(i.textos).toEqual({});
+    expect(i.seloGptwImagem).toBe("");
+    expect(normalizarInstitucional(null).apresentacao.length).toBe(2);
   });
 });

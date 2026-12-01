@@ -1,11 +1,16 @@
-/* Página do proprietário. Recebe só o PacoteCliente: nada do cadastro interno da Young chega aqui. */
+/* Página do proprietário. Recebe só o PacoteCliente: nada do cadastro interno da Young chega aqui.
+   Com `edicao` (prévia aberta dentro do painel), os blocos podem ser ocultados e os textos alterados na própria
+   página; cada mudança é avisada por `edicao.aoMudar`, e quem grava é o painel. */
 import { useEffect, useMemo, useState } from "react";
 import { FileDown, RotateCcw } from "lucide-react";
-import { dataBr } from "../formato";
-import { naReferencia, produto, referencia } from "../proposta/calculo";
+import { codigoDaProposta, dataBr, hectares, lotes, meses, mesCurto, pct, reaisCurto } from "../formato";
+import { indiceMes, mesDeIndice } from "../motor/motor";
+import { SECOES, visivel } from "../proposta/blocos";
+import { ETAPA_OBRAS, mesesLicenciamento, naReferencia, produto, referencia } from "../proposta/calculo";
 import type { Ajustes, Cenario, CenarioVenda, PacoteCliente } from "../proposta/tipos";
 import type { Contexto } from "./contexto";
-import { Logo } from "./pecas";
+import { Bloco, EdicaoCtx, T, type Edicao } from "./edicao";
+import { Logo, Secao } from "./pecas";
 import { Resumo } from "./Resumo";
 import { Condicoes } from "./secoes/Condicoes";
 import { Fluxo } from "./secoes/Fluxo";
@@ -13,34 +18,59 @@ import { Mercado } from "./secoes/Mercado";
 import { PropostaExecutiva } from "./secoes/PropostaExecutiva";
 import { QuemSomos } from "./secoes/QuemSomos";
 
-const NAV = [
-  { id: "quem-somos", nome: "Quem somos" },
-  { id: "proposta", nome: "Proposta" },
-  { id: "mercado", nome: "Mercado" },
-  { id: "fluxo", nome: "Liquidez e fluxo" },
-  { id: "condicoes", nome: "Condições" },
-];
+const TIPO = { loteamento: "loteamento residencial", condominio: "condomínio fechado de lotes" } as const;
+const NAV = SECOES.filter((s) => s.id !== "fecho");
 
-export function Pagina({ pacote: p, previa = false }: { pacote: PacoteCliente; previa?: boolean }) {
+export interface EdicaoDaPrevia { aoMudar: (m: { ocultas?: string[]; texto?: { chave: string; valor: string } }) => void }
+
+export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCliente; previa?: boolean; edicao?: EdicaoDaPrevia }) {
   const [a, setA] = useState<Ajustes>(() => referencia(p));
   const [cenario, setCenario] = useState<Cenario>("realista");
   const [vendas, setVendas] = useState<Partial<Record<Cenario, CenarioVenda>>>({});
   const [ipca, setIpca] = useState(false);
-  const [ativa, setAtiva] = useState(NAV[0].id);
+  const [ocultas, setOcultas] = useState<string[]>(p.ocultas);
+  const [textos, setTextos] = useState<Record<string, string>>(p.textos);
+  const [ativa, setAtiva] = useState<string>(NAV[0].id);
+  const editando = !!edicao;
 
   const pr = useMemo(() => produto(p, a), [p, a]);
   const prRef = useMemo(() => produto(p, referencia(p)), [p]);
-  const reguasMexidas = !naReferencia(p, a);
-  const velocidadeMexida = !!vendas[cenario];
+  const ve = (id: string) => editando || visivel(ocultas, id);
+  const comReguas = ve("proposta") && ve("proposta.simulador");
+  const comVelocidade = ve("fluxo") && ve("fluxo.financeira") && ve("fluxo.velocidade");
+  const reguasMexidas = comReguas && !naReferencia(p, a);
+  const velocidadeMexida = comVelocidade && !!vendas[cenario];
   const redefinir = () => { setA(referencia(p)); setVendas({}); };
   const c: Contexto = {
-    p, a, pr, prRef, reguasMexidas, cenario, setCenario, ipca, setIpca, redefinir,
+    p, a: comReguas ? a : referencia(p), pr: comReguas ? pr : prRef, prRef, reguasMexidas, cenario, setCenario, ipca, setIpca, redefinir, ve,
     mudar: (parte) => setA((x) => ({ ...x, ...parte })),
-    venda: vendas[cenario] ?? p.cenarios[cenario],
+    venda: (comVelocidade ? vendas[cenario] : undefined) ?? p.cenarios[cenario],
     setVenda: (v) => setVendas((x) => { const n = { ...x }; if (v) n[cenario] = v; else delete n[cenario]; return n; }),
     velocidadeMexida,
     simulando: reguasMexidas || velocidadeMexida,
   };
+
+  // Variáveis gerais que os textos podem usar, entre chaves.
+  const lic = mesesLicenciamento(p.cronograma);
+  const base = indiceMes(p.dataProposta.slice(0, 7));
+  let ac = 0;
+  const obras = p.cronograma.map((e) => ({ nome: e.nome, fim: (ac += Math.max(0, Math.round(e.meses))) })).find((e) => e.nome.includes(ETAPA_OBRAS));
+  const vars = {
+    proprietario: p.proprietario, cidade: p.cidade, gleba: p.gleba, tipo: TIPO[p.tipo], permuta: pct(p.permutaPct),
+    licenciamento: meses(lic), inicioVendas: mesCurto(mesDeIndice(base + lic)), mesObras: obras ? obras.fim : lic,
+    validade: dataBr(p.validade), responsavel: p.responsavel.nome, area: hectares(p.areaGlebaM2),
+    lotesProprietario: lotes(c.pr.lotesProprietario), valorProprietario: reaisCurto(c.pr.vgvProprietario),
+  };
+  const ed: Edicao = {
+    ativa: editando, ocultas, textos, vars,
+    alternar: (id) => {
+      const novo = ocultas.includes(id) ? ocultas.filter((x) => x !== id) : [...ocultas, id];
+      setOcultas(novo);
+      edicao?.aoMudar({ ocultas: novo });
+    },
+    mudarTexto: (chave, valor) => { setTextos((t) => ({ ...t, [chave]: valor })); edicao?.aoMudar({ texto: { chave, valor } }); },
+  };
+  const nav = NAV.filter((n) => ve(n.id));
 
   useEffect(() => {
     document.title = `Proposta para ${p.proprietario} | Young Empreendimentos`;
@@ -52,24 +82,27 @@ export function Pagina({ pacote: p, previa = false }: { pacote: PacoteCliente; p
     const topo = () => { if (window.scrollY < 200) setAtiva(NAV[0].id); };
     window.addEventListener("scroll", topo, { passive: true });
     return () => { obs.disconnect(); window.removeEventListener("scroll", topo); };
-  }, [p.proprietario]);
+  }, [p.proprietario, ocultas]);
 
   return (
-    <>
-      <div className="tela">
+    <EdicaoCtx.Provider value={ed}>
+      <div className={"tela" + (editando ? " editando" : "")}>
         {(p.ficticia || previa) && (
           <p className="faixa-topo">
-            {p.ficticia ? "Exemplo com dados fictícios: nomes, áreas, preços e pesquisa de mercado são inventados." : ""}
-            {previa ? " Prévia interna: é assim que o proprietário vê a proposta." : ""}
+            {p.ficticia ? "Exemplo com dados fictícios: nomes, áreas, preços e pesquisa de mercado são inventados. " : ""}
+            {editando
+              ? "Prévia com edição: clique num texto para alterar, ou use Ocultar/Mostrar em cada bloco."
+              : previa ? "Prévia interna: é assim que o proprietário vê a proposta." : ""}
           </p>
         )}
         <header className="capa">
           <div className="capa-dentro">
             <Logo className="clara" />
-            <p className="capa-sobre">Proposta de parceria</p>
+            <T k="capa.sobre" como="p" className="capa-sobre" />
             <h1>{p.proprietario}</h1>
             <p className="capa-local">{p.gleba ? p.gleba + " · " : ""}{p.cidade}</p>
             <div className="capa-pe">
+              <span className="capa-nome">{p.nome} · código {codigoDaProposta(p.slug)}</span>
               <span>Apresentada em {dataBr(p.dataProposta)}</span>
               <span className="capa-validade">Válida até {dataBr(p.validade)}</span>
             </div>
@@ -79,8 +112,8 @@ export function Pagina({ pacote: p, previa = false }: { pacote: PacoteCliente; p
 
         <nav className="indice" aria-label="Seções da proposta">
           <div className="indice-dentro">
-            {NAV.map((n) => (
-              <a key={n.id} href={"#" + n.id} className={ativa === n.id ? "ativa" : ""} aria-current={ativa === n.id ? "true" : undefined}>{n.nome}</a>
+            {nav.map((n) => (
+              <a key={n.id} href={"#" + n.id} className={ativa === n.id ? "ativa" : ""} aria-current={ativa === n.id ? "true" : undefined}>{n.rotulo}</a>
             ))}
           </div>
         </nav>
@@ -92,28 +125,30 @@ export function Pagina({ pacote: p, previa = false }: { pacote: PacoteCliente; p
           <Fluxo c={c} />
           <Condicoes p={p} />
 
-          <section className="fecho">
-            <h2>Próximo passo</h2>
-            <p>
-              Havendo interesse, seguimos para a estruturação do negócio e o início do licenciamento. Convidamos a família a visitar a nossa sede, em Santo
-              Antônio da Patrulha, e conhecer os empreendimentos e a equipe.
-            </p>
-            <p className="fecho-assina">
-              <strong>{p.responsavel.nome}</strong>
-              <span>{p.responsavel.cargo}</span>
-              {p.responsavel.contato && <span>{p.responsavel.contato}</span>}
-            </p>
-            <button type="button" className="botao-cheio" onClick={() => window.print()}>
-              <FileDown size={18} aria-hidden="true" /> Salvar resumo em PDF
-            </button>
-            <p className="suave">O resumo traz os valores de referência da Young e não tem valor de compromisso.{c.simulando ? " A sua simulação sai à parte, marcada como simulação." : ""}</p>
-          </section>
+          {ve("fecho") && (
+            <div className="fecho-caixa">
+              <Secao id="fecho" numero="" comResumo={false}>
+                <T k="fecho.texto" como="p" />
+                <p className="fecho-assina">
+                  <strong>{p.responsavel.nome}</strong>
+                  <span>{p.responsavel.cargo}</span>
+                  {p.responsavel.contato && <span>{p.responsavel.contato}</span>}
+                </p>
+                <Bloco id="fecho.pdf">
+                  <button type="button" className="botao-cheio" onClick={() => window.print()}>
+                    <FileDown size={18} aria-hidden="true" /> Salvar resumo em PDF
+                  </button>
+                  <p className="suave"><T k="fecho.pdf" />{c.simulando ? " A sua simulação sai à parte, marcada como simulação." : ""}</p>
+                </Bloco>
+              </Secao>
+            </div>
+          )}
         </main>
 
         <footer className="rodape">
           <Logo className="clara" />
-          <p>Valorizando sonhos, construindo o futuro.</p>
-          <p className="rodape-fino">Conteúdo reservado ao destinatário desta proposta.</p>
+          <T k="rodape.frase" como="p" />
+          <T k="rodape.reservado" como="p" className="rodape-fino" />
         </footer>
 
         {c.simulando && (
@@ -124,6 +159,6 @@ export function Pagina({ pacote: p, previa = false }: { pacote: PacoteCliente; p
         )}
       </div>
       <Resumo c={c} />
-    </>
+    </EdicaoCtx.Provider>
   );
 }

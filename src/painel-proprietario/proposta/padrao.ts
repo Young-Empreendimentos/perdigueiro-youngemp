@@ -1,6 +1,9 @@
-/* Valores padrão de uma proposta nova e o conteúdo institucional.
+/* Valores padrão de um painel novo e o conteúdo de "Quem somos".
    Texto, cronograma, deduções e tabela de lançamentos vêm da carta-proposta modelo de novos negócios.
-   O que está marcado "A CONFIRMAR" depende de resposta de Eduardo (ver CLAUDE.md, pontos em aberto). */
+   O que está marcado "A CONFIRMAR" depende de resposta de Eduardo (ver LEIA-ME.md, pontos em aberto).
+   Só o app interno importa este arquivo: nada daqui entra na página do proprietário. */
+import { OCULTAS_PADRAO } from "./blocos";
+import { ESQUEMA_ATUAL } from "./tipos";
 import type { Aderencia, CenarioVenda, Deducoes, Etapa, Institucional, Proposta, Regularizacao } from "./tipos";
 
 /* Cronograma de licenciamento da carta (tabela 6): 18 meses até o registro do parcelamento do solo. */
@@ -16,10 +19,13 @@ export const CRONOGRAMA_PADRAO: Etapa[] = [
   { nome: "Registro do Parcelamento de Solo", meses: 3 },
 ];
 
-/* Deduções da carta (tabela 4). Imposto: a carta usa a alíquota superior, com o adicional de IR (6,73%). */
+/* Deduções da carta (tabela 4). Lucro presumido: a carta usa a alíquota superior, com o adicional de IR (6,73%).
+   RET: alíquota única de 4% (pedido de Eduardo em 01/12/2026). O padrão continua sendo o lucro presumido. */
 export const DEDUCOES_PADRAO: Deducoes = {
   taxaAdm: 0.0755,
   comissao: 0.06,
+  regime: "presumido",
+  retPct: 0.04,
   impostos: { pis: 0.0065, cofins: 0.03, csll: 0.0108, irpj: 0.012, irpjAdicional: 0.008 },
 };
 
@@ -52,13 +58,13 @@ const financiamentosPadrao = () => [
   { pct: 0.6, entrada: 0.1, parcelas: 60, jurosAno: 0.12 },
   { pct: 0.4, entrada: 0.1, parcelas: 120, jurosAno: 0.12 },
 ];
-/* Cenários em branco quanto ao ritmo: quem monta a proposta preenche. Os financiamentos repetem a condição
+/* Cenários em branco quanto ao ritmo: quem monta o painel preenche. Os financiamentos repetem a condição
    citada na carta (financiamento direto em até 120 vezes, juros de 12% ao ano). */
 export const cenarioVazio = (): CenarioVenda => ({
   lancPct: 0, modoRitmo: "prazo", prazoMeses: 24, vendasMes: 0, vistaPct: 0, financiamentos: financiamentosPadrao(),
 });
 
-/* Conteúdo institucional. Texto e tabela de lançamentos: carta-proposta modelo.
+/* Conteúdo de "Quem somos". Texto e tabela de lançamentos: carta-proposta modelo.
    A CONFIRMAR: os dois indicadores (fonte ainda não definida) e as cidades dos empreendimentos sem cidade. */
 export const INSTITUCIONAL_PADRAO: Institucional = {
   apresentacao: [
@@ -71,6 +77,7 @@ export const INSTITUCIONAL_PADRAO: Institucional = {
     { valor: "20 anos", rotulo: "de atuação no mercado" },
   ],
   seloGptw: true,
+  seloGptwImagem: "",
   lancamentos: [
     { ano: 2021, nome: "Ilha dos Açores", cidade: "Santo Antônio da Patrulha", lotes: 356, vendasLancamento: 150, video: "https://www.youtube.com/watch?v=oToTQD2kty8" },
     { ano: 2022, nome: "Parque Lorena 1", cidade: "São Borja", lotes: 171, vendasLancamento: 171, video: "https://www.youtube.com/watch?v=y6kHnx2vnnE" },
@@ -79,21 +86,23 @@ export const INSTITUCIONAL_PADRAO: Institucional = {
     { ano: 2025, nome: "Erico Verissimo", cidade: "Cruz Alta", lotes: 213, vendasLancamento: 85, video: "" },
   ],
   portfolio: [
-    { nome: "Condomínio Parque da Guarda Residence", cidade: "" },
-    { nome: "Jardim do Parque", cidade: "" },
-    { nome: "Condomínio Montecarlo", cidade: "Alegrete" },
-    { nome: "Ilha dos Açores", cidade: "Santo Antônio da Patrulha" },
-    { nome: "Parque Lorena I", cidade: "São Borja" },
-    { nome: "Parque Lorena II", cidade: "São Borja" },
-    { nome: "Condomínio Algarve", cidade: "Santo Antônio da Patrulha" },
-    { nome: "Aurora", cidade: "Sant'Ana do Livramento" },
-    { nome: "Morada da Coxilha", cidade: "" },
-    { nome: "Erico Verissimo", cidade: "Cruz Alta" },
+    { nome: "Condomínio Parque da Guarda Residence", cidade: "", foto: "" },
+    { nome: "Jardim do Parque", cidade: "", foto: "" },
+    { nome: "Condomínio Montecarlo", cidade: "Alegrete", foto: "" },
+    { nome: "Ilha dos Açores", cidade: "Santo Antônio da Patrulha", foto: "" },
+    { nome: "Parque Lorena I", cidade: "São Borja", foto: "" },
+    { nome: "Parque Lorena II", cidade: "São Borja", foto: "" },
+    { nome: "Condomínio Algarve", cidade: "Santo Antônio da Patrulha", foto: "" },
+    { nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "" },
+    { nome: "Morada da Coxilha", cidade: "", foto: "" },
+    { nome: "Erico Verissimo", cidade: "Cruz Alta", foto: "" },
   ],
   cidades: [
     "Alegrete", "Arroio do Sal", "Bagé", "Butiá", "Cruz Alta", "Guaíba", "Itaqui", "São Borja",
     "Sant'Ana do Livramento", "Santo Antônio da Patrulha", "Santiago", "Uruguaiana",
   ],
+  textos: {},
+  ocultas: [...OCULTAS_PADRAO],
 };
 
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -104,26 +113,29 @@ const somarDias = (iso: string, dias: number) => {
 };
 export const novoId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
-/* Identificador do link: 10 caracteres sem ambiguidade de leitura. Não é a senha. */
+/* Identificador do link e código da proposta: 10 caracteres sem ambiguidade de leitura. Não é a senha. */
 export function novoSlug(): string {
   const abc = "abcdefghjkmnpqrstuvwxyz23456789";
   const v = new Uint32Array(10);
   crypto.getRandomValues(v);
   return Array.from(v, (x) => abc[x % abc.length]).join("");
 }
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/* Nome que identifica a proposta para o proprietário: "Proposta de dezembro de 2026". */
+export const nomeDaProposta = (dataIso: string) => `Proposta de ${MESES[Number(dataIso.slice(5, 7)) - 1] ?? ""} de ${dataIso.slice(0, 4)}`;
 
-/* Proposta nova: estrutura pronta, números do negócio em branco (quem cadastra preenche). */
+/* Painel novo: estrutura pronta, números do negócio em branco (quem cadastra preenche). */
 export function propostaNova(): Proposta {
   const agora = new Date().toISOString();
   const faixaVazia = () => ({ ref: 0, min: 0, max: 0 });
   return {
-    id: novoId(), slug: novoSlug(), ficticia: false, criadaEm: agora, atualizadaEm: agora,
+    esquema: ESQUEMA_ATUAL,
+    id: novoId(), slug: novoSlug(), nome: nomeDaProposta(hoje()), ficticia: false, criadaEm: agora, atualizadaEm: agora,
     proprietario: "", cidade: "", gleba: "", lat: null, lng: null,
     tipo: "loteamento", permutaPct: 0, areaGlebaM2: 0,
-    aproveitamento: faixaVazia(), tamanhoLote: faixaVazia(), valorLote: faixaVazia(),
+    aproveitamento: faixaVazia(), tamanhoLote: faixaVazia(), valorM2: faixaVazia(),
     fases: [{ nome: "Fase única", parte: 1, mesesAposPrimeira: 0 }],
     cenarios: { pessimista: cenarioVazio(), realista: cenarioVazio(), otimista: cenarioVazio() },
-    conversaoJuros: "efetiva",
     deducoes: structuredClone(DEDUCOES_PADRAO),
     cronograma: structuredClone(CRONOGRAMA_PADRAO),
     dataProposta: hoje(), validade: somarDias(hoje(), 30),
@@ -131,10 +143,11 @@ export function propostaNova(): Proposta {
     aderencia: structuredClone(ADERENCIA_PADRAO),
     regularizacoes: structuredClone(REGULARIZACOES_PADRAO),
     custoBase: { loteamentoPorM2: 130, condominioPorLote: 100000 },
-    modulos: { mercado: true, custos: false, ipca: true },
     custos: { cidadeReferencia: "", obrasEspeciais: 0, notaObrasEspeciais: "Reservatórios com telemetria, estação de tratamento de efluentes e rede elétrica" },
     ipcaAno: 0.049,
-    responsavel: { nome: "Eduardo Tebaldi", cargo: "Young Empreendimentos", contato: "" },
+    ocultas: [...OCULTAS_PADRAO],
+    textos: {},
+    responsavel: { nome: "", cargo: "Young Empreendimentos", contato: "" },
     notasInternas: "",
   };
 }
@@ -155,6 +168,7 @@ export function propostaDeExemplo(): Proposta {
   return {
     ...p,
     slug: "exemplo-ficticio",
+    nome: "Proposta de exemplo",
     ficticia: true,
     proprietario: "Família Exemplo (dados fictícios)",
     cidade: "Cidade Exemplo/RS",
@@ -165,7 +179,7 @@ export function propostaDeExemplo(): Proposta {
     areaGlebaM2: 120000,
     aproveitamento: { ref: 0.55, min: 0.48, max: 0.6 },
     tamanhoLote: { ref: 250, min: 200, max: 360 },
-    valorLote: { ref: 120000, min: 95000, max: 150000 },
+    valorM2: { ref: 480, min: 380, max: 600 },
     cenarios: {
       pessimista: { lancPct: 0.1, modoRitmo: "prazo", prazoMeses: 30, vendasMes: 0, vistaPct: 0.1, financiamentos: fin(0.1).map((f, i) => ({ ...f, pct: i ? 0.6 : 0.4 })) },
       realista: { lancPct: 0.25, modoRitmo: "prazo", prazoMeses: 20, vendasMes: 0, vistaPct: 0.15, financiamentos: fin(0.1) },
@@ -188,6 +202,7 @@ export function propostaDeExemplo(): Proposta {
       { item: "Fracionamento ou desmembramento da área", situacao: "a_verificar", nota: "" },
     ],
     custos: { ...p.custos, cidadeReferencia: "Cidade Exemplo/RS", obrasEspeciais: 1500000 },
-    notasInternas: "Exemplo fictício: serve para testar o gerador e a página do proprietário.",
+    responsavel: { nome: "Pessoa de Exemplo", cargo: "Young Empreendimentos", contato: "" },
+    notasInternas: "Exemplo fictício: serve para testar o painel e a página do proprietário.",
   };
 }

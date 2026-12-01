@@ -1,7 +1,7 @@
-/* Tipos da proposta. Percentuais são frações (0,25 = 25%). Datas "AAAA-MM-DD". Valores em reais de hoje.
+/* Tipos do painel do proprietário. Percentuais são frações (0,25 = 25%). Datas "AAAA-MM-DD". Valores em reais de hoje.
 
    Há dois formatos, de propósito:
-   - Proposta: o cadastro completo, que só a Young vê (gerador interno).
+   - Proposta: o cadastro completo do painel, que só a Young vê.
    - PacoteCliente: o que a página do proprietário recebe. É montado campo a campo em pacote.ts;
      nada do cadastro interno passa para ele por acaso. */
 import type { Cenario } from "../motor/tipos";
@@ -15,7 +15,7 @@ export interface Financiamento {
   pct: number;       // parte das vendas a prazo que segue por este tipo
   entrada: number;   // entrada, como fração do valor do lote
   parcelas: number;  // parcelas mensais
-  jurosAno: number;  // juros ao ano, acima da correção monetária
+  jurosAno: number;  // juros ao ano (taxa efetiva), acima da correção monetária
 }
 
 export interface CenarioVenda {
@@ -35,7 +35,9 @@ export interface Fase {
 
 export interface Impostos { pis: number; cofins: number; csll: number; irpj: number; irpjAdicional: number }
 
-export interface Deducoes { taxaAdm: number; comissao: number; impostos: Impostos }
+/* Regime de tributação das vendas: lucro presumido (soma da composição) ou RET (alíquota única). */
+export type RegimeTributario = "presumido" | "ret";
+export interface Deducoes { taxaAdm: number; comissao: number; regime: RegimeTributario; retPct: number; impostos: Impostos }
 
 export interface Etapa { nome: string; meses: number }
 
@@ -65,27 +67,34 @@ export type SituacaoRegularizacao = "necessaria" | "nao_necessaria" | "a_verific
 export interface Regularizacao { item: string; situacao: SituacaoRegularizacao; nota: string }
 
 export type TipoEmpreendimento = "loteamento" | "condominio";
-export type ConversaoJuros = "efetiva" | "simples"; // efetiva: (1+i)^(1/12)−1; simples: i÷12
 
 export interface Lancamento { ano: number; nome: string; cidade: string; lotes: number; vendasLancamento: number; video: string }
-export interface Empreendimento { nome: string; cidade: string }
+export interface Empreendimento { nome: string; cidade: string; foto: string } // foto: endereço público da imagem (aérea), ou vazio
 export interface Indicador { valor: string; rotulo: string }
 
-/* Conteúdo institucional: igual em todas as propostas, editável na tela "Institucional" do gerador. */
+/* Padrão das propostas: vale para todas, e só administradores alteram (tela "Padrão do painel").
+   Guarda o conteúdo de "Quem somos", os textos alterados em relação ao padrão do sistema e as seções ocultas por padrão. */
 export interface Institucional {
   apresentacao: string[];
   indicadores: Indicador[];
   seloGptw: boolean;
+  seloGptwImagem: string;            // endereço público da imagem oficial do selo; vazio = mostra só o texto
   lancamentos: Lancamento[];
   portfolio: Empreendimento[];
   cidades: string[];
+  textos: Record<string, string>;    // chave do texto (ver textos.ts) → texto alterado
+  ocultas: string[];                 // blocos (ver blocos.ts) que começam ocultos numa proposta nova
 }
 
 export interface Responsavel { nome: string; cargo: string; contato: string }
 
+export const ESQUEMA_ATUAL = 2;
+
 export interface Proposta {
-  id: string;
-  slug: string;               // identificador do link
+  esquema: number;            // versão deste formato (ver normalizar.ts)
+  id: string;                 // id da proposta do Perdigueiro a que o painel pertence
+  slug: string;               // identificador do link; também é o código que o proprietário vê
+  nome: string;               // nome da proposta para o proprietário (ex.: "Proposta de dezembro de 2026")
   ficticia: boolean;          // proposta de exemplo, com dados inventados
   criadaEm: string;
   atualizadaEm: string;
@@ -101,11 +110,10 @@ export interface Proposta {
 
   aproveitamento: Faixa;      // fração da gleba que vira lote
   tamanhoLote: Faixa;         // m²
-  valorLote: Faixa;           // valor médio de venda, à vista
+  valorM2: Faixa;             // valor de venda por m² de lote, à vista. O valor do lote é tamanho × valor por m².
 
   fases: Fase[];
   cenarios: Record<Cenario, CenarioVenda>;
-  conversaoJuros: ConversaoJuros;
   deducoes: Deducoes;
   cronograma: Etapa[];        // licenciamento, antes do início das vendas
   dataProposta: string;
@@ -115,11 +123,13 @@ export interface Proposta {
   aderencia: Aderencia;
   regularizacoes: Regularizacao[];
 
-  /* Custo base de implantação: dado interno. Só chega ao proprietário se o módulo de custos estiver ligado. */
+  /* Custo base de implantação: dado interno. Só chega ao proprietário se o bloco de custos de obra estiver visível. */
   custoBase: { loteamentoPorM2: number; condominioPorLote: number };
-  modulos: { mercado: boolean; custos: boolean; ipca: boolean };
   custos: { cidadeReferencia: string; obrasEspeciais: number; notaObrasEspeciais: string };
   ipcaAno: number;            // estimativa usada na opção "corrigir pelo IPCA"
+
+  ocultas: string[];          // blocos da página ocultos nesta proposta (ver blocos.ts)
+  textos: Record<string, string>; // textos alterados só nesta proposta (ver textos.ts)
 
   responsavel: Responsavel;
   notasInternas: string;      // nunca vai para a página do proprietário
@@ -127,8 +137,9 @@ export interface Proposta {
 
 /* O que a página do proprietário recebe. */
 export interface PacoteCliente {
-  versao: 1;
+  versao: 2;
   slug: string;
+  nome: string;
   ficticia: boolean;
   proprietario: string;
   cidade: string;
@@ -140,10 +151,9 @@ export interface PacoteCliente {
   areaGlebaM2: number;
   aproveitamento: Faixa;
   tamanhoLote: Faixa;
-  valorLote: Faixa;
+  valorM2: Faixa;
   fases: Fase[];
   cenarios: Record<Cenario, CenarioVenda>;
-  conversaoJuros: ConversaoJuros;
   deducoes: Deducoes;
   cronograma: Etapa[];
   dataProposta: string;
@@ -154,8 +164,10 @@ export interface PacoteCliente {
   custos: { porM2: number | null; porLote: number | null; cidadeReferencia: string; obrasEspeciais: number; notaObrasEspeciais: string } | null;
   ipcaAno: number | null;
   responsavel: Responsavel;
-  institucional: Institucional;
+  institucional: Omit<Institucional, "textos" | "ocultas">;
+  ocultas: string[];                 // blocos ocultos
+  textos: Record<string, string>;    // textos alterados (padrão da Young + desta proposta)
 }
 
 /* Valores escolhidos nas réguas. */
-export interface Ajustes { aproveitamento: number; tamanhoLote: number; valorLote: number }
+export interface Ajustes { aproveitamento: number; tamanhoLote: number; valorM2: number }

@@ -6,16 +6,22 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PacoteCliente } from "../proposta/tipos";
 import { identificadorDoEndereco } from "../rotas";
-import { Pagina } from "./Pagina";
+import { Pagina, type EdicaoDaPrevia } from "./Pagina";
 import { Porta } from "./Porta";
 import "./cliente.css";
 
 const parte = identificadorDoEndereco(window.location.search);
-/* Prévia: o painel abre esta página numa moldura e entrega o pacote por mensagem (mesma origem). Nada vai no endereço. */
+/* Prévia: o painel abre esta página numa moldura e entrega o pacote por mensagem (mesma origem). Nada vai no endereço.
+   Com `editavel`, a prévia deixa ocultar blocos e alterar textos, e avisa cada mudança ao painel, que é quem grava. */
 const previa = parte === "_previa" && window.parent !== window;
+
+const avisarPainel: EdicaoDaPrevia = {
+  aoMudar: (mudanca) => window.parent.postMessage({ tipo: "previa-edicao", ...mudanca }, window.location.origin),
+};
 
 function Cliente() {
   const [pacote, setPacote] = useState<PacoteCliente | null>(null);
+  const [editavel, setEditavel] = useState(false);
   const [versao, setVersao] = useState(0);
 
   useEffect(() => {
@@ -23,6 +29,7 @@ function Cliente() {
     const ouvir = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.data?.tipo !== "pacote-previa") return;
       setPacote(e.data.pacote as PacoteCliente);
+      setEditavel(!!e.data.editavel);
       setVersao((k) => k + 1);
     };
     window.addEventListener("message", ouvir);
@@ -40,7 +47,7 @@ function Cliente() {
 
   if (previa && !pacote) return null;
   if (!pacote) return <Porta slug={parte.startsWith("_") ? null : parte || null} aoAbrir={setPacote} />;
-  return <Pagina key={versao} pacote={pacote} previa={previa} />;
+  return <Pagina key={versao} pacote={pacote} previa={previa} edicao={previa && editavel ? avisarPainel : undefined} />;
 }
 
 createRoot(document.getElementById("root")!).render(

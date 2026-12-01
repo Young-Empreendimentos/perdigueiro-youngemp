@@ -2,9 +2,10 @@
 
 Pedido de Eduardo Tebaldi (01/12/2026): substituir a carta-proposta em texto e a planilha de fluxo de caixa, enviadas aos donos de glebas, por uma **página de proposta aberta por link com senha**. O cadastro fica dentro da proposta do Perdigueiro, vinculado a ela, e quem cadastra são os membros do Perdigueiro.
 
-São duas peças:
+São três peças:
 
 - **Painel** (interno, rota `/propostas/:id/painel`): onde se parametriza a página. Só para propostas de parceria ou mistas; no máximo um por proposta. Abre pelo botão no detalhe da proposta.
+- **Padrão do painel** (interno, rota `/propostas/painel-padrao`, só administradores alteram): os textos da página, as seções exibidas numa proposta nova e o conteúdo de "Quem somos" (com fotos aéreas dos empreendimentos e a imagem do selo).
 - **Página do proprietário** (pública, endereço `/p/?<identificador>`): o que o dono da gleba vê, depois de digitar a senha. Não tem login. É um arquivo próprio, `p/index.html`, separado do app interno.
 
 ## Regras que não podem ser quebradas
@@ -15,38 +16,54 @@ São duas peças:
 4. **A senha é conferida no servidor.** O proprietário chama a Edge Function `proposta-abrir`, que chama `perdigueiro.proposta_painel_abrir` com a service role. Nada é liberado para `anon`. A senha não fica guardada (só o hash); aparece uma vez no painel. Cinco senhas erradas seguidas bloqueiam por 15 minutos.
 5. **O cálculo de vendas e financiamento é o do motor de viabilidade** (`motor/`, copiado do sistema de Viabilidade de empreendimentos). Não reescrever a conta aqui: se o motor mudar lá, copiar de novo.
 6. **As réguas do proprietário ficam entre o mínimo e o máximo definidos no painel.** O PDF é só um resumo, sem valor de compromisso, sempre com os valores de referência; a simulação do proprietário sai marcada como simulação.
+7. **Publicar fecha o painel.** Com o link na mão do proprietário, os parâmetros, as seções e os textos não mudam mais: a tela trava e o banco recusa a gravação (`proposta_painel.fechado_em`). Proposta diferente = outra proposta do Perdigueiro para a mesma gleba, com painel próprio (a tela oferece copiar os parâmetros do painel anterior): sai com outro nome e outro código, que aparecem na capa. Só administrador reabre ou exclui um painel fechado. Com o painel fechado ainda dá para trocar a senha e tirar a página do ar.
+8. **Bloco oculto não é enviado.** O que está oculto na proposta não entra no `PacoteCliente` (não basta esconder na tela). A exceção é a prévia em modo de edição, dentro do painel, que recebe tudo para o bloco poder ser mostrado de novo com um clique.
+
+## Decisões de Eduardo em 01/12/2026 (segundo lote)
+
+- A régua de preço é o **valor por m² de lote**: o valor do lote é tamanho × valor por m², então lote maior custa mais.
+- Juros dos financiamentos sempre em **taxa efetiva** (12% ao ano = 0,949% ao mês). A opção "dividida por 12" saiu.
+- Deduções com **regime tributário**: lucro presumido (composição da carta, 6,73%) ou RET (alíquota única, padrão 4%). O proprietário vê o regime escolhido.
+- **Qualquer seção ou bloco pode ser ocultado**, por proposta (aba "Seções e textos" ou direto na prévia) e por padrão (tela do padrão). A lista está em `proposta/blocos.ts`.
+- **Todos os textos podem ser alterados**: no padrão (todas as propostas) e em cada proposta, clicando no texto na prévia. A lista, com os textos do sistema, está em `proposta/textos.ts`; textos aceitam variáveis entre chaves (`{permuta}`, `{cidade}`…). Vale o da proposta, depois o do padrão, depois o do sistema.
+- Quem assina começa sendo **quem cadastrou a proposta** no Perdigueiro.
+- Painel gravado no formato antigo é convertido ao ser lido (`proposta/normalizar.ts`).
 
 ## Pastas
 
 | Pasta | O que tem |
 |---|---|
 | `motor/` | Motor de viabilidade (cópia). |
-| `proposta/` | Tipos (`Proposta` = cadastro interno; `PacoteCliente` = o que o proprietário recebe), cálculo, montagem do pacote, padrões da carta-proposta, conferência interna de margem e os testes. |
-| `cliente/` | A página do proprietário, com o estilo do guia de marca da Young (`cliente.css`, sem Tailwind). |
+| `proposta/` | Tipos (`Proposta` = cadastro interno; `PacoteCliente` = o que o proprietário recebe), cálculo, montagem do pacote, blocos que podem ser ocultados, textos que podem ser alterados, padrões da carta-proposta, conversão de formato antigo, conferência interna de margem e os testes. |
+| `cliente/` | A página do proprietário, com o estilo do guia de marca da Young (`cliente.css`, sem Tailwind). `edicao.tsx` traz o texto editável e o bloco que liga e desliga, usados pela prévia do painel. |
 | `dados/abertura.ts` | Chamada da página pública à função `proposta-abrir`. |
 | `dados/banco.ts` | Leitura e gravação do painel (tabelas `perdigueiro.proposta_painel*`). Só o app interno. |
 | `origem.ts` | O que o painel aproveita da proposta, da gleba e da pesquisa de mercado. |
 | `rotas.ts` | Endereços públicos e a senha. |
 | `../../p/index.html` | O HTML da página do proprietário (título, descrição e imagem da prévia do link). |
 
-A tela do painel está em `src/components/painel-proprietario/` e `src/pages/PainelProprietario.tsx`.
+A tela do painel está em `src/components/painel-proprietario/` e `src/pages/PainelProprietario.tsx`; a do padrão, em `PadraoEditor.tsx` e `src/pages/PainelPadrao.tsx`. A prévia (`Moldura.tsx`) é a própria página do proprietário numa moldura: recebe o pacote por mensagem e, no modo de edição, devolve por mensagem cada bloco ocultado e cada texto alterado.
 
 ## Banco
 
 Tabelas `perdigueiro.proposta_painel`, `proposta_painel_institucional`, `proposta_painel_publicacao` e `proposta_painel_abertura`, e as funções `proposta_painel_publicar`, `proposta_painel_situacao` e `proposta_painel_abrir`: ver `supabase/migrations/20261201000200_painel_do_proprietario.sql` (já aplicada). Acesso: membro ativo do Perdigueiro; qualquer membro cria, altera e publica.
 
+Segundo lote, em `supabase/migrations/20261201000300_painel_do_proprietario_trava_padrao_comentario.sql`: trava do painel (`fechado_em`, `fechado_por`, gatilho que recusa alteração de painel fechado, função `proposta_painel_reabrir` só para administrador), padrão gravado só por administrador, coluna `propostas.comentario` (até 280 caracteres) e o balde público de imagens `proposta-painel` (só administrador envia). Nada para `anon`.
+
 ## Ver sem login, com dados fictícios (só em desenvolvimento)
 
 - `/dev/painel-proprietario`: o painel com a proposta de exemplo. Nada é gravado.
+- `/dev/painel-padrao`: o editor do padrão. Nada é gravado (o envio de imagem precisa de login de administrador).
 - `/p/?_exemplo`: a página do proprietário com a mesma proposta.
 
 ## Testes
 
-`npm test`: conferência do cálculo contra a planilha de cenários enviada hoje aos proprietários (cenários realista e pessimista iguais mês a mês, ao centavo; o otimista da planilha é inconsistente no mês do lançamento) e contra a tabela de aderência da carta-proposta; produto, fases, velocidade de venda, termômetro de preço, pacote sem dado interno e leitura da proposta e da gleba.
+`npm test`: conferência do cálculo contra a planilha de cenários enviada hoje aos proprietários (cenários realista e pessimista iguais mês a mês, ao centavo; o otimista da planilha é inconsistente no mês do lançamento) e contra a tabela de aderência da carta-proposta; produto, fases, velocidade de venda, termômetro de preço, pacote sem dado interno (e sem o dado dos blocos ocultos), RET, seções e textos, conversão do formato antigo, cópia de painel entre propostas e leitura da proposta e da gleba.
 
 ## Pontos em aberto (com Eduardo)
 
 - Fonte dos indicadores "+2.000 imóveis lançados" e "+6.500 em licenciamento".
 - Tabela de classes de renda: as rendas por classe (ABEP 2022) foram lançadas de memória e precisam ser conferidas na fonte.
-- Textos jurídicos (os da carta, levemente editados), fotos e o selo Great Place To Work oficial.
+- Textos jurídicos (os da carta, levemente editados): agora podem ser ajustados na tela do padrão.
+- Fotos aéreas dos empreendimentos e a imagem oficial do selo Great Place To Work: um administrador envia na tela do padrão. Sem a imagem, o selo aparece só como quadro de texto.
 - O endereço do link ainda é o do Perdigueiro (`perdigueiro.youngempreendimentos.com.br/p/?…`). A prévia já mostra só a Young; tirar "perdigueiro" do endereço exige outro endereço apontando para a página (o GitHub Pages só aceita um domínio por repositório).
