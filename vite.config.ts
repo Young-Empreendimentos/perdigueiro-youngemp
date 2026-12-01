@@ -4,26 +4,20 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 import cesium from "vite-plugin-cesium";
 
-// O plugin do Cesium põe no index.html, para toda página, o Cesium.js (5,7 MB) e a folha de estilo dele.
-// A página do proprietário (/p/<identificador>, ver src/main.tsx) não tem mapa 3D e é aberta pelo dono da gleba,
-// muitas vezes no celular: para ela esses dois arquivos deixam de ser pedidos.
-// No app interno nada muda: continuam carregados antes do resto, na mesma ordem (document.write mantém o bloqueio).
-function cesiumForaDaPaginaDoProprietario(): Plugin {
+// O plugin do Cesium põe em todo HTML o Cesium.js (5,7 MB) e a folha de estilo dele.
+// A página do proprietário (p/index.html) não tem mapa 3D e é aberta pelo dono da gleba, muitas vezes no celular:
+// dela essas duas linhas são tiradas. O index.html do app interno não é tocado.
+function paginaDoProprietarioSemCesium(): Plugin {
   return {
-    name: "cesium-fora-da-pagina-do-proprietario",
+    name: "pagina-do-proprietario-sem-cesium",
     enforce: "post",
     transformIndexHtml: {
       order: "post",
-      handler(html) {
-        const folha = /<link rel="stylesheet" href="([^"]*cesium[^"]*widgets\.css)"\s*\/?>/i;
-        const programa = /<script src="([^"]*cesium[^"]*Cesium\.js)"><\/script>/i;
-        const f = html.match(folha);
-        const p = html.match(programa);
-        if (!f || !p) return html; // o plugin do Cesium mudou o que injeta: deixa como veio
-        const carregador =
-          `<script>if(!location.pathname.startsWith("/p/")){document.write('<link rel="stylesheet" href="${f[1]}">` +
-          `<script src="${p[1]}"><\\/script>')}</script>`;
-        return html.replace(folha, "").replace(programa, carregador);
+      handler(html, ctx) {
+        if (!ctx.path.startsWith("/p/")) return html;
+        return html
+          .replace(/\s*<link rel="stylesheet" href="[^"]*cesium[^"]*"\s*\/?>/gi, "")
+          .replace(/\s*<script src="[^"]*cesium[^"]*"><\/script>/gi, "");
       },
     },
   };
@@ -41,9 +35,18 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     cesium(),
-    cesiumForaDaPaginaDoProprietario(),
+    paginaDoProprietarioSemCesium(),
     mode === "development" && componentTagger()
   ].filter(Boolean),
+  build: {
+    rollupOptions: {
+      // Duas páginas: o app interno e a página do proprietário (p/index.html), que não carrega o app interno.
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        proprietario: path.resolve(__dirname, "p/index.html"),
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

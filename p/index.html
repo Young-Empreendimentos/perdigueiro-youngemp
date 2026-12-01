@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <!--
+      Página do proprietário (o dono da gleba): /p/?<identificador>. Pública, sem login.
+      É um arquivo à parte do index.html de propósito:
+      - o link enviado ao proprietário responde direto (sem passar pelo 404.html do GitHub Pages);
+      - a prévia do link em aplicativos de mensagem mostra a Young, e não o nome do sistema interno;
+      - não carrega o app interno nem o Cesium.
+      Ver src/painel-proprietario/LEIA-ME.md.
+    -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0D0D0D" />
+    <link rel="icon" href="/marca/young-icone.png" type="image/png" />
+    <title>Proposta | Young Empreendimentos</title>
+    <meta name="description" content="Proposta reservada. Abra o link e digite a senha que você recebeu." />
+    <meta name="author" content="Young Empreendimentos" />
+
+    <meta property="og:site_name" content="Young Empreendimentos" />
+    <meta property="og:title" content="Proposta | Young Empreendimentos" />
+    <meta property="og:description" content="Proposta reservada. Abra o link e digite a senha que você recebeu." />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:image" content="https://perdigueiro.youngempreendimentos.com.br/marca/young-proposta.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/painel-proprietario/cliente/entrada.tsx"></script>
+  </body>
+</html>

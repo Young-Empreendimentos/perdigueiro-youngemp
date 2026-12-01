@@ -1,13 +1,10 @@
 import { createRoot } from "react-dom/client";
-import { ehRotaPublica } from "./painel-proprietario/rotas";
+import App from "./App.tsx";
+import "./index.css";
+import { enderecoCorrigido } from "./painel-proprietario/rotas";
 
-const raiz = document.getElementById("root")!;
-
-// A página do proprietário (/p/<identificador>) é aberta pelo dono da gleba, muitas vezes no celular e sem login.
-// Ela é carregada sozinha: não baixa o app interno, o cliente do Supabase nem os estilos do Perdigueiro.
-// Todo o resto é o Perdigueiro de sempre, agora carregado como um bloco à parte (com o index.css dele).
-if (ehRotaPublica(window.location.pathname)) {
-  import("./painel-proprietario/cliente/entrada").then((m) => m.montar(raiz));
-} else {
-  Promise.all([import("./App.tsx"), import("./index.css")]).then(([{ default: App }]) => createRoot(raiz).render(<App />));
-}
+// A página do proprietário é outro arquivo (p/index.html, endereço /p/?<identificador>) e não passa por aqui.
+// Se alguém chegar com /p/<identificador>, sem o "?", é levado ao endereço certo em vez de ver o app interno.
+const corrigido = enderecoCorrigido(window.location.pathname);
+if (corrigido) window.location.replace(corrigido);
+else createRoot(document.getElementById("root")!).render(<App />);
