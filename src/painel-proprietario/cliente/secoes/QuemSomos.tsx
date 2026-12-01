@@ -1,11 +1,12 @@
 import { Play } from "lucide-react";
 import { enumerar, inteiro, pct } from "../../formato";
 import type { PacoteCliente } from "../../proposta/tipos";
-import { Bloco, T } from "../edicao";
+import { Bloco, T, useTexto } from "../edicao";
 import { Secao } from "../pecas";
 
 export function QuemSomos({ p }: { p: PacoteCliente }) {
   const i = p.institucional;
+  const tx = useTexto();
   return (
     <Secao id="quem-somos" numero="01">
       <div className="duas-colunas">
@@ -56,9 +57,9 @@ export function QuemSomos({ p }: { p: PacoteCliente }) {
                     <span style={{ width: `${Math.min(100, parte * 100)}%` }} />
                   </div>
                   <div className="lanc-pe">
-                    <span>{inteiro(l.vendasLancamento)} de {inteiro(l.lotes)} lotes</span>
+                    <T k="quem-somos.lancamentos.linha" v={{ vendidos: inteiro(l.vendasLancamento), total: inteiro(l.lotes) }} />
                     {l.video && (
-                      <a href={l.video} target="_blank" rel="noopener noreferrer"><Play size={14} aria-hidden="true" /> Vídeo do lançamento</a>
+                      <a href={l.video} target="_blank" rel="noopener noreferrer"><Play size={14} aria-hidden="true" /> {tx("quem-somos.lancamentos.video")}</a>
                     )}
                   </div>
                 </li>

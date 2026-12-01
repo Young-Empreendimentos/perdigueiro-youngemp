@@ -35,6 +35,13 @@ São três peças:
 - **Premissas dos cenários**: uma frase com o essencial do cenário escolhido e, recolhida, a tabela dos três cenários lado a lado (lançamento, prazo, à vista, financiamentos, total a receber e último repasse). Bloco `fluxo.premissas`.
 - **Planilha do fluxo**, por ano ou mês a mês: lotes vendidos, receita total, impostos, comissão, taxa de administração, receita líquida, participação e distribuição (com a acumulada). Bloco `fluxo.deducoes`; componente `cliente/PlanilhaFluxo.tsx`. As linhas saem de `fluxoFinanceira` (`linhas`) e fecham mês a mês com o motor: receita líquida × participação = o que o proprietário recebe (teste em `calculo.test.ts`).
 
+## Textos e deduções (pedidos de Eduardo em 01/12/2026, quarto lote)
+
+- **Todo texto da página é editável**: títulos, frases, rótulos de números, linhas de tabela, legendas e botões estão em `proposta/textos.ts` (267 textos). No padrão (tela "Padrão do painel") e em cada proposta (aba "Seções e textos", lista por seção, ou clicando no texto na prévia). Texto com valor da proposta usa variável entre chaves. Ficam de fora: a tela da senha, o resumo em PDF, os nomes dos tributos e o que vem do cadastro (nomes de etapas, de fases, de empreendimentos).
+- Texto solto no código da página não entra mais: usar `<T k="…">` (editável com clique na prévia) ou `useTexto()` (rótulo de botão, régua ou atributo). Um teste confere que toda chave usada existe no cadastro.
+- **Outras deduções** (`deducoes.outras`): lista livre, cada uma com nome, percentual e base (valor da venda, no mês da venda, ou recebido, mês a mês). Entram antes da taxa de administração. O padrão traz **Marketing, 3% sobre o VGV**; painel gravado sem a lista ganha esse padrão ao ser lido. Aparecem nas condições e na planilha do fluxo.
+- Na planilha, as linhas se chamam "Participação" e "(=) Distribuição".
+
 ## Distratos (opcional; pedido de Eduardo em 01/12/2026)
 
 **Desligados por padrão**: não entram no cálculo, não vão no pacote e o proprietário não vê nada. Ligam-se na aba Cenários do painel (`distratos.ativo`). Ligados:

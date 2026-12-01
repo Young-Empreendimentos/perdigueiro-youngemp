@@ -20,13 +20,15 @@ export const CRONOGRAMA_PADRAO: Etapa[] = [
 ];
 
 /* Deduções da carta (tabela 4). Lucro presumido: a carta usa a alíquota superior, com o adicional de IR (6,73%).
-   RET: alíquota única de 4% (pedido de Eduardo em 01/12/2026). O padrão continua sendo o lucro presumido. */
+   RET: alíquota única de 4% (pedido de Eduardo em 01/12/2026). O padrão continua sendo o lucro presumido.
+   Outras deduções (pedido de Eduardo em 01/12/2026): lista livre; o padrão traz marketing, 3% sobre o VGV. */
 export const DEDUCOES_PADRAO: Deducoes = {
   taxaAdm: 0.0755,
   comissao: 0.06,
   regime: "presumido",
   retPct: 0.04,
   impostos: { pis: 0.0065, cofins: 0.03, csll: 0.0108, irpj: 0.012, irpjAdicional: 0.008 },
+  outras: [{ nome: "Marketing", pct: 0.03, base: "venda" }],
 };
 
 /* Distratos: desligados por padrão (decisão de Eduardo em 01/12/2026). Os números sugeridos vêm do histórico da

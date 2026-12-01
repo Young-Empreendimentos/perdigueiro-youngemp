@@ -67,6 +67,10 @@ export function normalizarPainel(bruto: unknown): Proposta {
       ...structuredClone(DEDUCOES_PADRAO), ...(b.deducoes ?? {}),
       regime: b.deducoes?.regime === "ret" ? "ret" : "presumido",
       retPct: typeof b.deducoes?.retPct === "number" ? b.deducoes.retPct : DEDUCOES_PADRAO.retPct,
+      // Painel gravado antes de existirem as outras deduções ganha a lista padrão (marketing de 3% sobre o VGV).
+      outras: Array.isArray(b.deducoes?.outras)
+        ? b.deducoes.outras.map((o: any) => ({ nome: String(o?.nome ?? ""), pct: Number(o?.pct) || 0, base: o?.base === "recebido" ? "recebido" : "venda" }))
+        : structuredClone(DEDUCOES_PADRAO.outras ?? []),
     },
     cronograma: Array.isArray(b.cronograma) ? b.cronograma : base.cronograma,
     dataProposta,

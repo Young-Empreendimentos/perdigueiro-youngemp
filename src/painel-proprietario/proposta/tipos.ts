@@ -52,7 +52,14 @@ export interface Impostos { pis: number; cofins: number; csll: number; irpj: num
 
 /* Regime de tributação das vendas: lucro presumido (soma da composição) ou RET (alíquota única). */
 export type RegimeTributario = "presumido" | "ret";
-export interface Deducoes { taxaAdm: number; comissao: number; regime: RegimeTributario; retPct: number; impostos: Impostos }
+export interface Deducoes { taxaAdm: number; comissao: number; regime: RegimeTributario; retPct: number; impostos: Impostos
+  /* Outras deduções da permuta financeira, além de impostos, comissão e taxa de administração: marketing e as que a
+     Young cadastrar. Entram antes da taxa de administração. Ausente = nenhuma. */
+  outras?: OutraDeducao[];
+}
+/* Uma dedução personalizada. Base "venda": percentual do valor dos lotes vendidos (o VGV), no mês da venda.
+   Base "recebido": percentual do que os compradores pagam, mês a mês. */
+export interface OutraDeducao { nome: string; pct: number; base: "venda" | "recebido" }
 
 export interface Etapa { nome: string; meses: number }
 

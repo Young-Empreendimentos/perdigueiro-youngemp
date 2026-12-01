@@ -2,7 +2,9 @@
    de caixa" e a carta-proposta modelo) ou inventados: não são premissas de nenhum negócio. */
 import { describe, expect, it } from "vitest";
 import planilha from "./planilha-cenarios";
-import { limparOcultas, visivel } from "./blocos";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { BLOCOS, limparOcultas, visivel } from "./blocos";
 import {
   aderencia, agrupar, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
   mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote, vendasComDistratos,
@@ -126,14 +128,16 @@ describe("planilha do fluxo: da receita total à distribuição", () => {
   });
   it("mês a mês: receita − deduções = líquida, e líquida × participação = o que o proprietário recebe", () => {
     f.mensal.forEach((x, t) => {
-      expect(Math.abs(l.receita[t] - l.imposto[t] - l.comissao[t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
+      expect(Math.abs(l.receita[t] - l.imposto[t] - l.comissao[t] - l.outras[0][t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
       expect(Math.abs(l.liquida[t] * f.participacao - x)).toBeLessThan(0.005);
     });
   });
   it("as deduções seguem as taxas: imposto sobre o recebido, comissão sobre a venda, administração sobre o que sobra", () => {
     expect(f.imposto / f.receita).toBeCloseTo(0.0673, 6);
     expect(f.comissao).toBeCloseTo(0.06 * 264 * 120000, 2);
-    expect(f.taxaAdm).toBeCloseTo(0.0755 * (f.receita - f.imposto - f.comissao), 2);
+    expect(f.outras.length).toBe(1);
+    expect(f.outras[0]).toBeCloseTo(0.03 * 264 * 120000, 4);    // marketing: 3% do VGV
+    expect(f.taxaAdm).toBeCloseTo(0.0755 * (f.receita - f.imposto - f.comissao - f.outras[0]), 2);
     expect(f.receita).toBeGreaterThan(264 * 120000); // inclui os juros pagos pelos compradores
   });
   it("sem recebimento antes do registro; agrupado por ano soma o mesmo total", () => {
@@ -147,6 +151,53 @@ describe("planilha do fluxo: da receita total à distribuição", () => {
     const g = fluxoFinanceira(q, referencia(q), q.cenarios.otimista);
     g.mensal.forEach((x, t) => expect(Math.abs(g.linhas.liquida[t] * g.participacao - x)).toBeLessThan(0.005));
     expect(g.linhas.receita.length).toBe(g.mensal.length);
+  });
+});
+
+describe("outras deduções (marketing e personalizadas)", () => {
+  const p = propostaDeExemplo();
+  const a = referencia(p);
+  const vgv = 264 * 120000;
+  const sem: Proposta = { ...p, deducoes: { ...p.deducoes, outras: [] } };
+  const base = fluxoFinanceira(sem, a, sem.cenarios.realista);
+  it("o padrão traz marketing de 3% sobre o VGV", () => {
+    expect(DEDUCOES_PADRAO.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }]);
+    expect(propostaNova().deducoes.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }]);
+  });
+  it("sem outras deduções, o proprietário recebe exatamente o que o motor calcula", () => {
+    expect(base.outras).toEqual([]);
+    expect(base.receita - base.imposto - base.comissao - base.taxaAdm).toBeCloseTo(base.liquida, 2);
+    base.mensal.forEach((x, t) => expect(Math.abs(base.linhas.liquida[t] * base.participacao - x)).toBeLessThan(0.005));
+  });
+  it("marketing de 3% do VGV: sai no mês da venda, antes da taxa de administração", () => {
+    const f = fluxoFinanceira(p, a, p.cenarios.realista);
+    expect(f.outras[0]).toBeCloseTo(0.03 * vgv, 4);
+    // no mês do lançamento: 3% das vendas do mês
+    expect(f.linhas.outras[0][18]).toBeCloseTo(0.03 * 66 * 120000, 4);
+    // o proprietário deixa de receber a parte dele do marketing, líquida da taxa de administração
+    expect(base.total - f.total).toBeCloseTo(0.2 * 0.03 * vgv * (1 - 0.0755), 2);
+  });
+  it("dedução sobre o recebido acompanha os recebimentos; cada linha tem o seu total", () => {
+    const q: Proposta = { ...p, deducoes: { ...p.deducoes, outras: [{ nome: "Marketing", pct: 0.03, base: "venda" }, { nome: "Fundo de obras", pct: 0.01, base: "recebido" }, { nome: "", pct: 0.05, base: "venda" }, { nome: "Zerada", pct: 0, base: "venda" }] } };
+    const f = fluxoFinanceira(q, a, q.cenarios.realista);
+    expect(f.outras.length).toBe(2);                              // sem nome ou com 0% não conta
+    expect(f.outras[1]).toBeCloseTo(0.01 * f.receita, 2);
+    expect(f.receita - f.imposto - f.comissao - f.outras[0] - f.outras[1] - f.taxaAdm).toBeCloseTo(f.liquida, 2);
+    f.mensal.forEach((x, t) => expect(Math.abs(f.linhas.liquida[t] * f.participacao - x)).toBeLessThan(0.005));
+    const pacote = montarPacote(q, INSTITUCIONAL_PADRAO);
+    expect(pacote.deducoes.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }, { nome: "Fundo de obras", pct: 0.01, base: "recebido" }]);
+    expect(fluxoFinanceira(pacote, referencia(pacote), pacote.cenarios.realista).total).toBeCloseTo(f.total, 6);
+    expect(pendencias(q)).toContain("Deduções: nome de cada dedução com percentual");
+  });
+  it("com distratos, o marketing continua somando 3% do VGV: a venda desfeita não conta", () => {
+    const q: Proposta = { ...p, distratos: { ...DISTRATOS_PADRAO, ativo: true } };
+    expect(fluxoFinanceira(q, a, q.cenarios.realista).outras[0]).toBeCloseTo(0.03 * vgv, 2);
+  });
+  it("painel gravado sem a lista ganha o marketing padrão; lista vazia gravada continua vazia", () => {
+    const { outras, ...deducoes } = p.deducoes;
+    void outras;
+    expect(normalizarPainel({ ...p, deducoes }).deducoes.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }]);
+    expect(normalizarPainel({ ...p, deducoes: { ...deducoes, outras: [] } }).deducoes.outras).toEqual([]);
   });
 });
 
@@ -189,7 +240,7 @@ describe("distratos (opcional)", () => {
   it("as linhas fecham mês a mês, com devoluções e custos de distrato", () => {
     const l = f.linhas;
     f.mensal.forEach((x, t) => {
-      expect(Math.abs(l.receita[t] - l.devolucao[t] - l.imposto[t] - l.comissao[t] - l.custoDistrato[t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
+      expect(Math.abs(l.receita[t] - l.devolucao[t] - l.imposto[t] - l.comissao[t] - l.custoDistrato[t] - l.outras[0][t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
       expect(Math.abs(l.liquida[t] * f.participacao - x)).toBeLessThan(0.005);
     });
     for (const v of [l.receita, l.devolucao, l.custoDistrato, f.lotesMes, f.distratosMes]) expect(v.length).toBe(f.mensal.length);
@@ -437,6 +488,30 @@ describe("seções e textos", () => {
     expect(molde({ "fecho.titulo": "" }, "fecho.titulo")).toBe(padrao);
     // camada vazia não apaga o que veio do padrão da Young
     expect(juntarTextos({ "capa.sobre": "Da Young" }, { "capa.sobre": "" })).toEqual({ "capa.sobre": "Da Young" });
+  });
+});
+
+describe("textos usados na página", () => {
+  it("toda chave de texto escrita no código da página existe no cadastro de textos", () => {
+    const pasta = resolve(__dirname, "../cliente");
+    const arquivos = [...readdirSync(pasta), ...readdirSync(resolve(pasta, "secoes")).map((a) => "secoes/" + a)].filter((a) => a.endsWith(".tsx"));
+    const usadas = new Set<string>();
+    for (const a of arquivos) {
+      const fonte = readFileSync(resolve(pasta, a), "utf8");
+      // k="chave", tx("chave"), linha("chave", "chave.nota"…) e texto: "chave": só chaves escritas por inteiro.
+      for (const m of fonte.matchAll(/"((?:capa|simulacao|regua|quem-somos|proposta|mercado|fluxo|condicoes|fecho|rodape)\.[a-z0-9.-]+)"/g)) usadas.add(m[1]);
+    }
+    const cadastradas = new Set(TEXTOS.map((t) => t.chave));
+    // identificadores de bloco (proposta.fatos, fluxo.ipca…) têm o mesmo formato e não são textos
+    const blocos = new Set(BLOCOS.map((b) => b.id));
+    // chave terminada em ponto é o começo de uma chave montada ("fluxo.cenario." + cenário)
+    const faltando = [...usadas].filter((k) => !k.endsWith(".") && !cadastradas.has(k) && !blocos.has(k));
+    expect(faltando).toEqual([]);
+    expect(usadas.size).toBeGreaterThan(150);
+  });
+  it("as linhas da planilha se chamam Participação e Distribuição", () => {
+    expect(textoPadrao("fluxo.planilha.participacao")).toBe("Participação");
+    expect(textoPadrao("fluxo.planilha.distribuicao")).toBe("(=) Distribuição");
   });
 });
 

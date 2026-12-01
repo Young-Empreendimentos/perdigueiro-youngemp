@@ -10,6 +10,7 @@ import { ETAPA_OBRAS, mesesLicenciamento, naReferencia, produto, referencia } fr
 import type { Ajustes, Cenario, CenarioVenda, PacoteCliente } from "../proposta/tipos";
 import type { Contexto } from "./contexto";
 import { Bloco, EdicaoCtx, T, type Edicao } from "./edicao";
+import { molde, preencher } from "../proposta/textos";
 import { Logo, Secao } from "./pecas";
 import { Resumo } from "./Resumo";
 import { Condicoes } from "./secoes/Condicoes";
@@ -71,6 +72,7 @@ export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCl
     mudarTexto: (chave, valor) => { setTextos((t) => ({ ...t, [chave]: valor })); edicao?.aoMudar({ texto: { chave, valor } }); },
   };
   const nav = NAV.filter((n) => ve(n.id));
+  const tx = (chave: string) => preencher(molde(textos, chave), vars);
 
   useEffect(() => {
     document.title = `Proposta para ${p.proprietario} | Young Empreendimentos`;
@@ -102,9 +104,9 @@ export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCl
             <h1>{p.proprietario}</h1>
             <p className="capa-local">{p.gleba ? p.gleba + " · " : ""}{p.cidade}</p>
             <div className="capa-pe">
-              <span className="capa-nome">{p.nome} · código {codigoDaProposta(p.slug)}</span>
-              <span>Apresentada em {dataBr(p.dataProposta)}</span>
-              <span className="capa-validade">Válida até {dataBr(p.validade)}</span>
+              <T k="capa.identificacao" className="capa-nome" v={{ nome: p.nome, codigo: codigoDaProposta(p.slug) }} />
+              <T k="capa.apresentada" v={{ data: dataBr(p.dataProposta) }} />
+              <T k="capa.validade" className="capa-validade" />
             </div>
           </div>
           <span className="capa-forma" aria-hidden="true" />
@@ -113,7 +115,7 @@ export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCl
         <nav className="indice" aria-label="Seções da proposta">
           <div className="indice-dentro">
             {nav.map((n) => (
-              <a key={n.id} href={"#" + n.id} className={ativa === n.id ? "ativa" : ""} aria-current={ativa === n.id ? "true" : undefined}>{n.rotulo}</a>
+              <a key={n.id} href={"#" + n.id} className={ativa === n.id ? "ativa" : ""} aria-current={ativa === n.id ? "true" : undefined}>{tx(n.id + ".titulo")}</a>
             ))}
           </div>
         </nav>
@@ -136,9 +138,9 @@ export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCl
                 </p>
                 <Bloco id="fecho.pdf">
                   <button type="button" className="botao-cheio" onClick={() => window.print()}>
-                    <FileDown size={18} aria-hidden="true" /> Salvar resumo em PDF
+                    <FileDown size={18} aria-hidden="true" /> {tx("fecho.botao")}
                   </button>
-                  <p className="suave"><T k="fecho.pdf" />{c.simulando ? " A sua simulação sai à parte, marcada como simulação." : ""}</p>
+                  <p className="suave"><T k="fecho.pdf" />{c.simulando && <> <T k="fecho.pdf.simulacao" /></>}</p>
                 </Bloco>
               </Secao>
             </div>
@@ -153,8 +155,8 @@ export function Pagina({ pacote: p, previa = false, edicao }: { pacote: PacoteCl
 
         {c.simulando && (
           <div className="barra-sim" role="status">
-            <span>Você está vendo uma <strong>simulação</strong></span>
-            <button type="button" onClick={redefinir}><RotateCcw size={15} aria-hidden="true" /> Redefinir para o padrão</button>
+            <span>{tx("simulacao.barra")}</span>
+            <button type="button" onClick={redefinir}><RotateCcw size={15} aria-hidden="true" /> {tx("simulacao.redefinir")}</button>
           </div>
         )}
       </div>

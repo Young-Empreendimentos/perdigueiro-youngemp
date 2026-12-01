@@ -1,7 +1,7 @@
 /* Condições da proposta: validade, estruturas jurídicas, deduções, comercialização, assessoria tributária e avisos.
    Os textos padrão vêm da carta-proposta modelo de novos negócios (ver proposta/textos.ts). */
 import { dataBr, pct, pct2 } from "../../formato";
-import { impostoTotal, NOME_REGIME } from "../../proposta/calculo";
+import { impostoTotal, NOME_REGIME, outrasDeducoes } from "../../proposta/calculo";
 import type { PacoteCliente } from "../../proposta/tipos";
 import { Bloco, T } from "../edicao";
 import { Secao } from "../pecas";
@@ -14,9 +14,9 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
   return (
     <Secao id="condicoes" numero="05">
       <Bloco id="condicoes.validade" className="validade">
-        <span>Proposta válida até</span>
+        <T k="condicoes.validade.rotulo" />
         <strong>{dataBr(p.validade)}</strong>
-        <em>Apresentada em {dataBr(p.dataProposta)}</em>
+        <T k="condicoes.validade.apresentada" como="em" v={{ data: dataBr(p.dataProposta) }} />
       </Bloco>
 
       <Bloco id="condicoes.estrutura" className="bloco">
@@ -25,7 +25,7 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
         <div className="opcoes">
           {[1, 2].map((n) => (
             <article key={n}>
-              <span className="opcao-n">Opção {n}</span>
+              <T k="condicoes.estrutura.opcao" className="opcao-n" v={{ n }} />
               <T k={`condicoes.estrutura.opcao${n}.titulo`} como="h4" />
               <T k={`condicoes.estrutura.opcao${n}.p1`} como="p" />
               <T k={`condicoes.estrutura.opcao${n}.p2`} como="p" />
@@ -40,9 +40,15 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
         <div className="tabela-rolavel">
           <table>
             <tbody>
-              <tr><td>Taxa de administração</td><td className="num">{pct2(p.deducoes.taxaAdm)}</td></tr>
-              <tr><td>Comissão de venda</td><td className="num">{pct2(p.deducoes.comissao)}</td></tr>
-              <tr className="total"><td>Impostos · regime: {NOME_REGIME[p.deducoes.regime]}{ret ? "" : "¹"}</td><td className="num">{pct2(impostoTotal(p.deducoes))}</td></tr>
+              <tr><T k="condicoes.deducoes.linha.taxa-adm" como="td" /><td className="num">{pct2(p.deducoes.taxaAdm)}</td></tr>
+              <tr><T k="condicoes.deducoes.linha.comissao" como="td" /><td className="num">{pct2(p.deducoes.comissao)}</td></tr>
+              {outrasDeducoes(p.deducoes).map((o, k) => (
+                <tr key={k}>
+                  <T k={o.base === "venda" ? "condicoes.deducoes.linha.outra.venda" : "condicoes.deducoes.linha.outra.recebido"} como="td" v={{ nome: o.nome }} />
+                  <td className="num">{pct2(o.pct)}</td>
+                </tr>
+              ))}
+              <tr className="total"><td><T k="condicoes.deducoes.linha.impostos" v={{ regime: NOME_REGIME[p.deducoes.regime] }} />{ret ? "" : "¹"}</td><td className="num">{pct2(impostoTotal(p.deducoes))}</td></tr>
               {!ret && (
                 <>
                   <tr className="sub"><td>PIS</td><td className="num">{pct2(i.pis)}</td></tr>
