@@ -7,18 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { enviarImagem } from "@/painel-proprietario/dados/banco";
 import { OCULTAS_PADRAO } from "@/painel-proprietario/proposta/blocos";
 import { montarPacote } from "@/painel-proprietario/proposta/pacote";
 import { INSTITUCIONAL_PADRAO, propostaDeExemplo } from "@/painel-proprietario/proposta/padrao";
-import { TAMANHO_MAXIMO, TEXTOS, textoPadrao } from "@/painel-proprietario/proposta/textos";
+import { textoPadrao } from "@/painel-proprietario/proposta/textos";
 import type { Institucional } from "@/painel-proprietario/proposta/tipos";
 import { Excluir, Incluir, ListaDeSecoes } from "./abas";
 import { Bloco, Campo, Marcar, Num, Texto } from "./campos";
+import { EditorDeTextos } from "./EditorDeTextos";
 import { Moldura, type EdicaoNaPrevia } from "./Moldura";
-
-const VARIAVEIS_GERAIS = ["proprietario", "cidade", "gleba", "tipo", "permuta", "area", "licenciamento", "inicioVendas", "mesObras", "validade", "responsavel"];
 
 export function PadraoEditor({ inst, mudar, admin }: PropsAba & { admin: boolean }) {
   return (
@@ -51,54 +49,11 @@ type PropsAba = { inst: Institucional; mudar: (parte: Partial<Institucional>) =>
 
 /* Todos os textos da página, agrupados por seção. Campo vazio = vale o texto do sistema. */
 function AbaTextos({ inst, mudar }: PropsAba) {
-  const [filtro, setFiltro] = useState("");
-  const f = filtro.trim().toLowerCase();
-  const vistos = TEXTOS.filter((t) => !f || (t.secao + " " + t.rotulo + " " + t.padrao + " " + (inst.textos[t.chave] ?? "")).toLowerCase().includes(f));
-  const secoes = [...new Set(vistos.map((t) => t.secao))];
-  const alterado = (chave: string) => { const v = inst.textos[chave]; return typeof v === "string" && v.trim() !== "" && v.trim() !== textoPadrao(chave); };
-  const mudarTexto = (chave: string, valor: string) => mudar({ textos: { ...inst.textos, [chave]: valor.slice(0, TAMANHO_MAXIMO) } });
-  const voltar = (chave: string) => { const t = { ...inst.textos }; delete t[chave]; mudar({ textos: t }); };
-  const quantos = TEXTOS.filter((t) => alterado(t.chave)).length;
   return (
-    <div className="space-y-4">
-      <Bloco titulo="Textos da página do proprietário" nota={`${TEXTOS.length} textos; ${quantos} ${quantos === 1 ? "alterado" : "alterados"} em relação ao texto do sistema. Também dá para alterar clicando no texto, na aba Prévia.`}>
-        <p className="text-sm text-muted-foreground">
-          O que está entre chaves é trocado pelo valor de cada proposta. Valem em qualquer texto: {VARIAVEIS_GERAIS.map((v) => <code key={v} className="mr-1 rounded bg-muted px-1 text-xs">{"{" + v + "}"}</code>)}
-        </p>
-        <Input type="search" placeholder="Procurar um texto" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="max-w-md" />
-      </Bloco>
-      {secoes.map((sec) => (
-        <Bloco titulo={sec} key={sec}>
-          <div className="space-y-4">
-            {vistos.filter((t) => t.secao === sec).map((t) => {
-              const valor = inst.textos[t.chave] ?? t.padrao;
-              const mudou = alterado(t.chave);
-              return (
-                <div key={t.chave} className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label htmlFor={"texto-" + t.chave} className="text-sm font-medium">
-                      {t.rotulo}{mudou && <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-normal text-primary">alterado</span>}
-                    </label>
-                    {mudou && <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => voltar(t.chave)}><RotateCcw className="mr-1 h-3.5 w-3.5" />Voltar ao texto do sistema</Button>}
-                  </div>
-                  {t.longo || valor.length > 110
-                    ? <Textarea id={"texto-" + t.chave} rows={3} value={valor} onChange={(e) => mudarTexto(t.chave, e.target.value)} />
-                    : <Input id={"texto-" + t.chave} type="text" value={valor} onChange={(e) => mudarTexto(t.chave, e.target.value)} />}
-                  {(t.variaveis || mudou || !valor.trim()) && (
-                    <p className="text-xs text-muted-foreground">
-                      {t.variaveis && <>Também aceita: {t.variaveis.map((v) => "{" + v + "}").join(" ")}. </>}
-                      {!valor.trim() ? "Vazio: vale o texto do sistema. " : ""}
-                      {mudou && <>Texto do sistema: {t.padrao}</>}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Bloco>
-      ))}
-      {!vistos.length && <p className="text-sm text-muted-foreground">Nenhum texto encontrado para "{filtro}".</p>}
-    </div>
+    <EditorDeTextos
+      alterados={inst.textos} base={textoPadrao} nomeDaBase="texto do sistema" onChange={(textos) => mudar({ textos })}
+      nota="Valem para todas as propostas. Também dá para alterar clicando no texto, na aba Prévia."
+    />
   );
 }
 

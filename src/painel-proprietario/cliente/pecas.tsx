@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import type { Faixa } from "../proposta/tipos";
-import { T, useEdicao } from "./edicao";
+import { T, useEdicao, useTexto } from "./edicao";
 
 export function Logo({ className = "" }: { className?: string }) {
   return <span className={"logo " + className} role="img" aria-label="Young Empreendimentos" />;
@@ -31,7 +31,7 @@ export function Secao({ id, numero, comResumo = true, children }: { id: string; 
   );
 }
 
-export function Numero({ rotulo, valor, nota, destaque }: { rotulo: string; valor: string; nota?: string; destaque?: boolean }) {
+export function Numero({ rotulo, valor, nota, destaque }: { rotulo: ReactNode; valor: string; nota?: ReactNode; destaque?: boolean }) {
   return (
     <div className={"numero" + (destaque ? " destaque" : "")}>
       <span className="numero-rotulo">{rotulo}</span>
@@ -62,6 +62,7 @@ export function Regua({ rotulo, valor, faixa, passo, formato, formatoPe, onChang
   rotulo: string; valor: number; faixa: Faixa; passo: number; formato: (v: number) => string; formatoPe?: (v: number) => string;
   onChange: (v: number) => void; ajuda?: ReactNode;
 }) {
+  const tx = useTexto();
   const pe = formatoPe ?? formato;
   const fixa = !(faixa.max > faixa.min);
   const pos = fixa ? 0.5 : (faixa.ref - faixa.min) / (faixa.max - faixa.min);
@@ -79,7 +80,7 @@ export function Regua({ rotulo, valor, faixa, passo, formato, formatoPe, onChang
         <output>{formato(valor)}</output>
       </div>
       {fixa ? (
-        <p className="regua-fixa">Valor definido na proposta.</p>
+        <T k="regua.fixa" como="p" className="regua-fixa" />
       ) : (
         <>
           <div className="regua-trilho">
@@ -92,7 +93,7 @@ export function Regua({ rotulo, valor, faixa, passo, formato, formatoPe, onChang
           </div>
           <div className="regua-pes">
             <span>{pe(faixa.min)}</span>
-            <span className="regua-ref-rotulo">Referência: {pe(faixa.ref)}</span>
+            <span className="regua-ref-rotulo">{tx("regua.referencia", { valor: pe(faixa.ref) })}</span>
             <span>{pe(faixa.max)}</span>
           </div>
         </>

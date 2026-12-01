@@ -260,7 +260,7 @@ tr.sub td:first-child { padding-left: 22px; }
 .crono-dur { font-size: 0.9rem; color: var(--tinta2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .crono-barra { grid-column: 2 / -1; position: relative; height: 6px; background: var(--cinza-claro); border-radius: 3px; }
 .crono-barra i { position: absolute; top: 0; bottom: 0; background: var(--azul); border-radius: 3px; min-width: 4px; }
-.crono-total { margin-top: 14px; font-size: 1.02rem; }
+.crono-total { margin-top: 14px; font-size: 1.02rem; font-weight: 600; }
 .segmentado { display: flex; background: var(--cinza-claro); padding: 4px; border-radius: 6px; gap: 4px; }
 .segmentado button { flex: 1; min-height: 44px; padding: 4px 10px; border: 0; background: none; border-radius: 4px; font-family: var(--titulo); font-weight: 500; color: var(--tinta2); line-height: 1.2; }
 .segmentado button.ativo { background: var(--preto); color: var(--branco); }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as MapaLeaflet } from "leaflet";
 import { m2, reais } from "../formato";
 import type { Amostra } from "../proposta/tipos";
+import { T, useTexto } from "./edicao";
 
 const texto = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
@@ -14,6 +15,7 @@ export function Mapa({ amostras, gleba, nomeGleba }: { amostras: Amostra[]; gleb
   const [livre, setLivre] = useState(!toque);
   const [erro, setErro] = useState(false);
   const pontos = amostras.filter((a) => a.lat !== null && a.lng !== null);
+  const tx = useTexto();
 
   useEffect(() => {
     let vivo = true;
@@ -56,18 +58,18 @@ export function Mapa({ amostras, gleba, nomeGleba }: { amostras: Amostra[]; gleb
   }, [livre]);
 
   if (!pontos.length && !gleba) return null;
-  if (erro) return <p className="aviso neutro">Não foi possível carregar o mapa agora. A lista abaixo traz as mesmas referências.</p>;
+  if (erro) return <T k="mercado.mapa.erro" como="p" className="aviso neutro" />;
   return (
     <div className="mapa-caixa">
       <div ref={el} className="mapa" aria-label="Mapa com a área da proposta e as referências de mercado" />
       {toque && (
         <button type="button" className="mapa-botao" onClick={() => setLivre((v) => !v)}>
-          {livre ? "Travar o mapa" : "Mover o mapa"}
+          {tx(livre ? "mercado.mapa.travar" : "mercado.mapa.mover")}
         </button>
       )}
       <p className="mapa-legenda">
-        <span><i className="ponto gleba" /> Área da proposta</span>
-        <span><i className="ponto ref" /> Referências de mercado</span>
+        <span><i className="ponto gleba" /> <T k="mercado.mapa.gleba" /></span>
+        <span><i className="ponto ref" /> <T k="mercado.mapa.referencias" /></span>
       </p>
     </div>
   );

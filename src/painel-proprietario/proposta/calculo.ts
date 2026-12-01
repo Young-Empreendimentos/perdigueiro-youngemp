@@ -10,7 +10,7 @@
    Juros: sempre taxa efetiva (12% ao ano = 0,949% ao mês), como na carta-proposta. */
 import { calcular, mesDeIndice, indiceMes, parcelar, resolver, taxaMensal } from "../motor/motor";
 import type { Parametros, Premissas, PremissasCenario } from "../motor/tipos";
-import type { Aderencia, Ajustes, Amostra, CenarioVenda, Deducoes, Distratos, Etapa, Faixa, Impostos, PacoteCliente } from "./tipos";
+import type { Aderencia, Ajustes, Amostra, CenarioVenda, Deducoes, Distratos, Etapa, Faixa, Impostos, OutraDeducao, PacoteCliente } from "./tipos";
 
 /* Campos que o cálculo usa: existem com o mesmo nome na Proposta e no PacoteCliente. */
 export type BaseCalculo = Pick<
@@ -24,6 +24,8 @@ const soma = (v: number[]) => v.reduce((a, b) => a + b, 0);
 export const somaDosImpostos = (i: Impostos) => i.pis + i.cofins + i.csll + i.irpj + i.irpjAdicional;
 /* Imposto sobre o recebido: no RET, a alíquota única; no lucro presumido, a soma da composição. */
 export const impostoTotal = (d: Deducoes) => (d.regime === "ret" ? d.retPct : somaDosImpostos(d.impostos));
+/* As outras deduções que valem: com nome e percentual maior que zero. */
+export const outrasDeducoes = (d: Deducoes): OutraDeducao[] => (d.outras ?? []).filter((o) => o.pct > 0 && o.nome.trim() !== "");
 export const NOME_REGIME = { presumido: "Lucro presumido", ret: "RET (Regime Especial de Tributação)" } as const;
 /* Para o meio de uma frase ou entre parênteses. */
 export const REGIME_CURTO = { presumido: "lucro presumido", ret: "RET" } as const;
@@ -127,7 +129,8 @@ export interface FluxoFinanceira {
   imposto: number;            // sobre o recebido
   comissao: number;           // sobre o valor do lote, no mês da venda
   taxaAdm: number;            // sobre o recebido, depois de impostos e comissão
-  liquida: number;            // receita − devoluções − impostos − comissão − custos de distrato − taxa de administração
+  outras: number[];           // cada uma das outras deduções (marketing etc.), na ordem de outrasDeducoes(p.deducoes)
+  liquida: number;            // receita − devoluções − impostos − comissão − custos de distrato − outras deduções − taxa de administração
   participacao: number;       // parte do proprietário na receita líquida (a taxa de permuta)
   /* Distratos (só quando ligados na proposta; senão tudo zero e razão 1). */
   razaoVenda: number;         // contratos assinados ÷ lotes, usada no cálculo
@@ -137,7 +140,7 @@ export interface FluxoFinanceira {
   custoDistrato: number;      // tabelionato, registro, leiloeiro etc.
 }
 export interface LinhasDoFluxo {
-  receita: number[]; devolucao: number[]; imposto: number[]; comissao: number[]; custoDistrato: number[]; taxaAdm: number[]; liquida: number[];
+  receita: number[]; devolucao: number[]; imposto: number[]; comissao: number[]; custoDistrato: number[]; outras: number[][]; taxaAdm: number[]; liquida: number[];
 }
 
 /* Os distratos valem para este cálculo? Só se estiverem ligados na proposta e a razão de venda do cenário passar de 1. */
@@ -184,22 +187,28 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
   const cen = cenarioDoMotor(c);
   const dz = distratosDoCenario(p, c);
   const mensal: number[] = [], lotesMes: number[] = [], distratosMes: number[] = [];
-  const linhas: LinhasDoFluxo = { receita: [], devolucao: [], imposto: [], comissao: [], custoDistrato: [], taxaAdm: [], liquida: [] };
+  const extras = outrasDeducoes(p.deducoes);
+  const linhas: LinhasDoFluxo = { receita: [], devolucao: [], imposto: [], comissao: [], custoDistrato: [], outras: extras.map(() => []), taxaAdm: [], liquida: [] };
   const mais = (v: number[], t: number, x: number) => { v[t] = (v[t] ?? 0) + x; };
   let participacao = p.permutaPct;
   const imp = impostoTotal(p.deducoes), com = p.deducoes.comissao, adm = p.deducoes.taxaAdm;
   const lote = valorDoLote(a);
   // Uma linha da planilha a partir do que entrou e saiu no mês; devolve a receita líquida.
-  const lancar = (t: number, rec: number, dev: number, vendido: number, custo: number) => {
-    const i = (rec - dev) * imp, c0 = vendido * com, tx = (rec - dev - i - c0 - custo) * adm;
+  // `comissionado`: valor de venda sobre o qual se paga comissão. `vgv`: valor de venda dos contratos que ficam, base
+  // das outras deduções "sobre a venda" (marketing): venda desfeita não conta, para a soma dar o VGV.
+  const lancar = (t: number, rec: number, dev: number, comissionado: number, custo: number, vgv: number) => {
+    const i = (rec - dev) * imp, c0 = comissionado * com;
+    let o = 0;
+    extras.forEach((x, n) => { const v = (x.base === "venda" ? vgv : rec - dev) * x.pct; mais(linhas.outras[n], t, v); o += v; });
+    const tx = (rec - dev - i - c0 - custo - o) * adm;
     mais(linhas.receita, t, rec);
     mais(linhas.devolucao, t, dev);
     mais(linhas.imposto, t, i);
     mais(linhas.comissao, t, c0);
     mais(linhas.custoDistrato, t, custo);
     mais(linhas.taxaAdm, t, tx);
-    mais(linhas.liquida, t, rec - dev - i - c0 - custo - tx);
-    return rec - dev - i - c0 - custo - tx;
+    mais(linhas.liquida, t, rec - dev - i - c0 - custo - o - tx);
+    return rec - dev - i - c0 - custo - o - tx;
   };
   for (const f of partesDasFases(p)) {
     const ini = lic + f.defasagem;
@@ -215,8 +224,10 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
       r = calcular(prem, { ...cen, modoRitmo: "manual", vendasManuais: brutas.map((x, k) => x - (desfeitas[k] ?? 0)) }, PARAMETROS);
     }
     r.series.fluxoTerrenista.forEach((x, k) => {
-      mais(mensal, ini + k, x);
-      lancar(ini + k, r.series.recebido[k] ?? 0, 0, r.series.vendasVista[k] ?? 0, 0);
+      const vendido = r.series.vendasVista[k] ?? 0;
+      const liquida = lancar(ini + k, r.series.recebido[k] ?? 0, 0, vendido, 0, vendido);
+      // Sem outras deduções, vale o número do motor; com elas, a parte do proprietário sobre a receita líquida.
+      mais(mensal, ini + k, extras.length ? participacao * liquida : x);
     });
     brutas.forEach((x, k) => mais(lotesMes, ini + k, x));
     if (dz) {
@@ -226,13 +237,13 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
         // Na venda: a parte da comissão que chega a ser paga. Da venda ao distrato: o que o comprador paga.
         // No distrato: devolução e custos.
         const comissionado = valor * Math.min(1, Math.max(0, dz.d.comissaoPagaPct ?? 1));
-        for (let j = 0; j < m; j++) mais(mensal, ini + k + j, participacao * lancar(ini + k + j, pago / m, 0, j === 0 ? comissionado : 0, 0));
-        mais(mensal, ini + k + m, participacao * lancar(ini + k + m, 0, pago * (1 - dz.d.retencaoPct), 0, valor * dz.d.custoPct));
+        for (let j = 0; j < m; j++) mais(mensal, ini + k + j, participacao * lancar(ini + k + j, pago / m, 0, j === 0 ? comissionado : 0, 0, 0));
+        mais(mensal, ini + k + m, participacao * lancar(ini + k + m, 0, pago * (1 - dz.d.retencaoPct), 0, valor * dz.d.custoPct, 0));
         mais(distratosMes, ini + k + m, q);
       });
     }
   }
-  const series = [mensal, lotesMes, distratosMes, linhas.receita, linhas.devolucao, linhas.imposto, linhas.comissao, linhas.custoDistrato, linhas.taxaAdm, linhas.liquida];
+  const series = [mensal, lotesMes, distratosMes, linhas.receita, linhas.devolucao, linhas.imposto, linhas.comissao, linhas.custoDistrato, ...linhas.outras, linhas.taxaAdm, linhas.liquida];
   const n = Math.max(...series.map((v) => v.length));
   for (let t = 0; t < n; t++) for (const v of series) v[t] ??= 0;
   const vazio = (t: number) => Math.abs(mensal[t]) < 1e-6 && Math.abs(linhas.receita[t]) < 1e-6 && Math.abs(linhas.devolucao[t]) < 1e-6 && lotesMes[t] < 1e-9 && distratosMes[t] < 1e-9;
@@ -254,6 +265,7 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
     mesesDeVenda: vend.length ? fimVendas - vend[0] + 1 : 0,
     linhas,
     receita: soma(linhas.receita), imposto: soma(linhas.imposto), comissao: soma(linhas.comissao), taxaAdm: soma(linhas.taxaAdm), liquida: soma(linhas.liquida),
+    outras: linhas.outras.map(soma),
     participacao,
     razaoVenda: dz ? dz.razao : 1, distratosMes, distratos: soma(distratosMes), devolucao: soma(linhas.devolucao), custoDistrato: soma(linhas.custoDistrato),
   };

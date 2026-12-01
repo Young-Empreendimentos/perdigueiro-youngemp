@@ -2,6 +2,7 @@
    licenciamento marcada. Toque ou passe o mouse numa barra para ver o valor; há tabela logo abaixo. */
 import { useState } from "react";
 import { reais, reaisCurto, reaisEixo } from "../formato";
+import { useTexto } from "./edicao";
 import { useLargura } from "./pecas";
 
 export interface BarraAno { ano: number; periodo: string; valor: number; acumulado: number }
@@ -18,6 +19,7 @@ function escala(max: number): number[] {
 export function GraficoAnual({ barras, acumulado, licenciamentoMeses }: { barras: BarraAno[]; acumulado: boolean; licenciamentoMeses: number }) {
   const [ref, largura] = useLargura<HTMLDivElement>();
   const [foco, setFoco] = useState<number | null>(null);
+  const tx = useTexto();
   const valores = barras.map((b) => (acumulado ? b.acumulado : b.valor));
   const marcas = escala(Math.max(0, ...valores));
   const topo = marcas[marcas.length - 1] || 1;
@@ -38,7 +40,7 @@ export function GraficoAnual({ barras, acumulado, licenciamentoMeses }: { barras
           {licenciamentoMeses > 0 && (
             <g>
               <rect x={m.e} y={m.t} width={Math.min(pw, xLic - m.e)} height={ph} className="g-lic" />
-              <text x={m.e + 6} y={m.t - 8} className="g-lic-rotulo">Licenciamento</text>
+              <text x={m.e + 6} y={m.t - 8} className="g-lic-rotulo">{tx("fluxo.grafico.licenciamento")}</text>
             </g>
           )}
           {marcas.map((v) => (
@@ -66,17 +68,13 @@ export function GraficoAnual({ barras, acumulado, licenciamentoMeses }: { barras
               </g>
             );
           })}
-          <text x={m.e + pw / 2} y={H - 6} textAnchor="middle" className="g-eixo">anos a partir da assinatura</text>
+          <text x={m.e + pw / 2} y={H - 6} textAnchor="middle" className="g-eixo">{tx("fluxo.grafico.eixo")}</text>
         </svg>
       )}
       <p className="grafico-leitura" aria-live="polite">
-        {sel ? (
-          <>
-            <strong>Ano {sel.ano}</strong> ({sel.periodo}): {reais(sel.valor)} no ano · {reaisCurto(sel.acumulado)} acumulados
-          </>
-        ) : (
-          "Toque em uma barra para ver o valor do ano."
-        )}
+        {sel
+          ? tx("fluxo.grafico.leitura", { ano: sel.ano, periodo: sel.periodo, valor: reais(sel.valor), acumulado: reaisCurto(sel.acumulado) })
+          : tx("fluxo.grafico.dica")}
       </p>
     </div>
   );

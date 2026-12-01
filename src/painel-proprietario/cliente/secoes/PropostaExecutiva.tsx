@@ -3,35 +3,45 @@ import { hectares, inteiro, lotes, m2, pct, reais, reaisCurto } from "../../form
 import { custosDeObra } from "../../proposta/calculo";
 import type { SituacaoRegularizacao } from "../../proposta/tipos";
 import type { Contexto } from "../contexto";
-import { Bloco, T } from "../edicao";
+import { Bloco, T, useTexto } from "../edicao";
 import { Numero, Regua, Secao } from "../pecas";
 
-const SITUACAO: Record<SituacaoRegularizacao, { nome: string; classe: string }> = {
-  necessaria: { nome: "Necessária", classe: "fazer" },
-  nao_necessaria: { nome: "Não é necessária", classe: "ok" },
-  a_verificar: { nome: "A verificar", classe: "ver" },
+const SITUACAO: Record<SituacaoRegularizacao, { texto: string; classe: string }> = {
+  necessaria: { texto: "proposta.regularizacoes.necessaria", classe: "fazer" },
+  nao_necessaria: { texto: "proposta.regularizacoes.nao-necessaria", classe: "ok" },
+  a_verificar: { texto: "proposta.regularizacoes.a-verificar", classe: "ver" },
 };
 
 export function PropostaExecutiva({ c }: { c: Contexto }) {
   const { p, a, pr, prRef } = c;
+  const tx = useTexto();
   const custos = p.custos ? custosDeObra(p.custos, pr) : null;
   const comReguas = c.ve("proposta.simulador");
+  // Com a régua mexida, a nota de cada número passa a mostrar o valor de referência da Young.
+  const referencia = (valor: string) => <T k="simulacao.referencia" v={{ valor }} />;
   const saida = (
     <div className="simulador-saida" aria-live="polite">
-      {c.reguasMexidas && <span className="etiqueta-sim">Simulação</span>}
-      <Numero rotulo="Total de lotes" valor={inteiro(pr.lotes)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotes)}` : `${m2(pr.areaVendavel)} de área em lotes`} />
-      <Numero rotulo="Lotes do proprietário" valor={inteiro(pr.lotesProprietario)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotesProprietario)}` : `${pct(p.permutaPct)} dos lotes, arredondado`} />
-      <Numero destaque rotulo="Valor estimado da sua parte" valor={reaisCurto(pr.vgvProprietario)} nota={c.reguasMexidas ? `referência Young: ${reaisCurto(prRef.vgvProprietario)}` : `${lotes(pr.lotesProprietario)} × ${reais(pr.valorLote)}`} />
-      <Numero rotulo="Valor médio do lote" valor={reais(pr.valorLote)} nota={`${m2(a.tamanhoLote)} × ${reais(a.valorM2)} por m²`} />
-      <Numero rotulo="Valor estimado por hectare" valor={reais(pr.porHectare)} />
+      {c.reguasMexidas && <T k="simulacao.etiqueta" className="etiqueta-sim" />}
+      <Numero rotulo={<T k="proposta.numero.lotes" />} valor={inteiro(pr.lotes)} nota={c.reguasMexidas ? referencia(inteiro(prRef.lotes)) : <T k="proposta.numero.lotes.nota" v={{ areaLotes: m2(pr.areaVendavel) }} />} />
+      <Numero rotulo={<T k="proposta.numero.lotes-proprietario" />} valor={inteiro(pr.lotesProprietario)} nota={c.reguasMexidas ? referencia(inteiro(prRef.lotesProprietario)) : <T k="proposta.numero.lotes-proprietario.nota" />} />
+      <Numero
+        destaque rotulo={<T k="proposta.numero.valor" />} valor={reaisCurto(pr.vgvProprietario)}
+        nota={c.reguasMexidas ? referencia(reaisCurto(prRef.vgvProprietario)) : <T k="proposta.numero.valor.nota" v={{ lotesProprietario: lotes(pr.lotesProprietario), valorLote: reais(pr.valorLote) }} />}
+      />
+      <Numero rotulo={<T k="proposta.numero.lote" />} valor={reais(pr.valorLote)} nota={<T k="proposta.numero.lote.nota" v={{ tamanho: m2(a.tamanhoLote), valorM2: reais(a.valorM2) }} />} />
+      <Numero rotulo={<T k="proposta.numero.hectare" />} valor={reais(pr.porHectare)} />
     </div>
   );
   return (
     <Secao id="proposta" numero="02">
       <Bloco id="proposta.fatos" className="fatos">
-        <div><span>Área da gleba</span><strong>{hectares(p.areaGlebaM2)}</strong><em>{m2(p.areaGlebaM2)}</em></div>
-        <div><span>Participação em permuta</span><strong>{pct(p.permutaPct)}</strong><em>sobre as vendas dos lotes</em></div>
-        <div><span>Empreendimento</span><strong>{p.tipo === "loteamento" ? "Loteamento" : "Condomínio"}</strong><em>{p.fases.length > 1 ? `em ${p.fases.length} fases` : "em fase única"}</em></div>
+        <div><T k="proposta.fatos.area" /><strong>{hectares(p.areaGlebaM2)}</strong><em>{m2(p.areaGlebaM2)}</em></div>
+        <div><T k="proposta.fatos.permuta" /><strong>{pct(p.permutaPct)}</strong><T k="proposta.fatos.permuta.nota" como="em" /></div>
+        <div>
+          <T k="proposta.fatos.tipo" />
+          <T k={p.tipo === "loteamento" ? "proposta.fatos.loteamento" : "proposta.fatos.condominio"} como="strong" />
+          {p.fases.length > 1 ? <T k="proposta.fatos.fases" como="em" v={{ fases: p.fases.length }} /> : <T k="proposta.fatos.fase-unica" como="em" />}
+        </div>
       </Bloco>
 
       <div className={"simulador" + (comReguas ? "" : " sem-reguas")}>
@@ -39,16 +49,16 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
           <T k="proposta.simulador.titulo" como="h3" />
           <T k="proposta.simulador.texto" como="p" className="suave" />
           <Regua
-            rotulo="Aproveitamento da área" valor={a.aproveitamento} faixa={p.aproveitamento} passo={0.005} formato={(v) => pct(v)}
+            rotulo={tx("proposta.regua.aproveitamento")} valor={a.aproveitamento} faixa={p.aproveitamento} passo={0.005} formato={(v) => pct(v)}
             onChange={(v) => c.mudar({ aproveitamento: v })} ajuda={<T k="proposta.simulador.aproveitamento" />}
           />
-          <Regua rotulo="Tamanho médio do lote" valor={a.tamanhoLote} faixa={p.tamanhoLote} passo={5} formato={m2} onChange={(v) => c.mudar({ tamanhoLote: v })} />
+          <Regua rotulo={tx("proposta.regua.tamanho")} valor={a.tamanhoLote} faixa={p.tamanhoLote} passo={5} formato={m2} onChange={(v) => c.mudar({ tamanhoLote: v })} />
           <Regua
-            rotulo="Valor do m² de lote" valor={a.valorM2} faixa={p.valorM2} passo={5} formato={(v) => reais(v) + "/m²"} formatoPe={reais}
+            rotulo={tx("proposta.regua.valor")} valor={a.valorM2} faixa={p.valorM2} passo={5} formato={(v) => reais(v) + "/m²"} formatoPe={reais}
             onChange={(v) => c.mudar({ valorM2: v })} ajuda={<T k="proposta.simulador.valor" />}
           />
           <button type="button" className="botao-contorno" onClick={c.redefinir} disabled={!c.simulando}>
-            <RotateCcw size={16} aria-hidden="true" /> Redefinir para o padrão
+            <RotateCcw size={16} aria-hidden="true" /> {tx("simulacao.redefinir")}
           </button>
         </Bloco>
         {saida}
@@ -57,13 +67,21 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
 
       {pr.fases.length > 1 && (
         <Bloco id="proposta.fases" className="bloco">
-          <h3>Fases</h3>
+          <T k="proposta.fases.titulo" como="h3" />
           <div className="tabela-rolavel">
             <table>
-              <thead><tr><th>Fase</th><th className="num">Lotes</th><th className="num">Lotes do proprietário</th><th className="num">Início das vendas</th></tr></thead>
+              <thead>
+                <tr>
+                  <T k="proposta.fases.col.fase" como="th" /><T k="proposta.fases.col.lotes" como="th" className="num" />
+                  <T k="proposta.fases.col.proprietario" como="th" className="num" /><T k="proposta.fases.col.inicio" como="th" className="num" />
+                </tr>
+              </thead>
               <tbody>
                 {pr.fases.map((f) => (
-                  <tr key={f.nome}><td>{f.nome}</td><td className="num">{inteiro(f.lotes)}</td><td className="num">{inteiro(f.lotesProprietario)}</td><td className="num">{f.defasagem ? `${f.defasagem} meses depois da primeira` : "com o registro"}</td></tr>
+                  <tr key={f.nome}>
+                    <td>{f.nome}</td><td className="num">{inteiro(f.lotes)}</td><td className="num">{inteiro(f.lotesProprietario)}</td>
+                    {f.defasagem ? <T k="proposta.fases.depois" como="td" className="num" v={{ meses: f.defasagem }} /> : <T k="proposta.fases.registro" como="td" className="num" />}
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -85,7 +103,7 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
                   </span>
                   <div>
                     <strong>{r.item}</strong>
-                    <span>{s.nome}{r.nota ? ". " + r.nota : ""}</span>
+                    <span>{tx(s.texto)}{r.nota ? ". " + r.nota : ""}</span>
                   </div>
                 </li>
               );
@@ -99,18 +117,18 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
           <T k="proposta.custos.titulo" como="h3" />
           <p className="suave">
             <T k="proposta.custos.texto" />
-            {p.custos.cidadeReferencia ? ` Base: orçamento recente para ${p.custos.cidadeReferencia}.` : ""}
-            {p.tipo === "condominio" ? " Em condomínio entram também portaria, cercamento e equipamentos comuns." : ""}
+            {p.custos.cidadeReferencia && <> <T k="proposta.custos.base" v={{ cidadeReferencia: p.custos.cidadeReferencia }} /></>}
+            {p.tipo === "condominio" && <> <T k="proposta.custos.condominio" /></>}
           </p>
           <div className="tabela-rolavel">
             <table>
               <tbody>
-                <tr><td>Número de lotes</td><td className="num">{inteiro(pr.lotes)}</td></tr>
-                <tr><td>Tamanho médio do lote</td><td className="num">{m2(a.tamanhoLote)}</td></tr>
-                <tr><td>Infraestrutura</td><td className="num">{reais(custos.infraestrutura)}</td></tr>
-                {custos.obrasEspeciais > 0 && <tr><td>Obras especiais{p.custos.notaObrasEspeciais ? "¹" : ""}</td><td className="num">{reais(custos.obrasEspeciais)}</td></tr>}
-                <tr className="total"><td>Orçamento estimado total</td><td className="num">{reais(custos.total)}</td></tr>
-                <tr><td>Custo estimado por lote</td><td className="num">{reais(custos.porLote)}</td></tr>
+                <tr><T k="proposta.custos.linha.lotes" como="td" /><td className="num">{inteiro(pr.lotes)}</td></tr>
+                <tr><T k="proposta.custos.linha.tamanho" como="td" /><td className="num">{m2(a.tamanhoLote)}</td></tr>
+                <tr><T k="proposta.custos.linha.infra" como="td" /><td className="num">{reais(custos.infraestrutura)}</td></tr>
+                {custos.obrasEspeciais > 0 && <tr><td><T k="proposta.custos.linha.especiais" />{p.custos.notaObrasEspeciais ? "¹" : ""}</td><td className="num">{reais(custos.obrasEspeciais)}</td></tr>}
+                <tr className="total"><T k="proposta.custos.linha.total" como="td" /><td className="num">{reais(custos.total)}</td></tr>
+                <tr><T k="proposta.custos.linha.por-lote" como="td" /><td className="num">{reais(custos.porLote)}</td></tr>
               </tbody>
             </table>
           </div>

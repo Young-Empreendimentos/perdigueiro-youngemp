@@ -11,9 +11,10 @@ import { camposDoPerdigueiro, type OrigemPerdigueiro } from "@/painel-proprietar
 import { BLOCOS, SECOES } from "@/painel-proprietario/proposta/blocos";
 import { fluxoFinanceira, impostoTotal, mesesLicenciamento, produto, REGIME_CURTO, referencia, ritmo, somaDosImpostos } from "@/painel-proprietario/proposta/calculo";
 import { CRONOGRAMA_PADRAO, DISTRATOS_PADRAO, RAZAO_DE_VENDA_PADRAO } from "@/painel-proprietario/proposta/padrao";
-import { molde, TEXTOS } from "@/painel-proprietario/proposta/textos";
+import { molde } from "@/painel-proprietario/proposta/textos";
 import type { Amostra, Cenario, CenarioVenda, Institucional, Proposta, RegimeTributario, SituacaoRegularizacao } from "@/painel-proprietario/proposta/tipos";
 import { Bloco, Campo, CampoFaixa, Grade, Marcar, Num, Selecao, Texto } from "./campos";
+import { EditorDeTextos } from "./EditorDeTextos";
 
 export interface PropsAba { p: Proposta; set: (parte: Partial<Proposta>) => void; origem: OrigemPerdigueiro | null; inst: Institucional }
 
@@ -285,6 +286,30 @@ export function AbaDeducoes({ p, set }: PropsAba) {
         </p>
       </Bloco>
       <Bloco
+        titulo="Outras deduções" nota="Linhas livres da permuta financeira, descontadas antes da taxa de administração. O proprietário vê cada uma nas condições e na planilha do fluxo. Padrão: marketing, 3% sobre o VGV."
+        acoes={<Incluir onClick={() => set({ deducoes: { ...p.deducoes, outras: [...(p.deducoes.outras ?? []), { nome: "", pct: 0, base: "venda" }] } })}>Dedução</Incluir>}
+      >
+        {!(p.deducoes.outras ?? []).length ? (
+          <p className="text-sm text-muted-foreground">Nenhuma: só impostos, comissão e taxa de administração.</p>
+        ) : (
+          <div className="space-y-2">
+            <div className="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[1.2fr_130px_1.4fr_36px]"><span>Nome (como o proprietário vê)</span><span>Percentual</span><span>Sobre o quê</span><span /></div>
+            {(p.deducoes.outras ?? []).map((o, k) => {
+              const mudarLinha = (parte: Partial<typeof o>) => set({ deducoes: { ...p.deducoes, outras: (p.deducoes.outras ?? []).map((x, j) => (j === k ? { ...x, ...parte } : x)) } });
+              return (
+                <div className="grid items-center gap-2 sm:grid-cols-[1.2fr_130px_1.4fr_36px]" key={k}>
+                  <Texto valor={o.nome} onChange={(v) => mudarLinha({ nome: v })} placeholder="Marketing" rotulo="Nome da dedução" />
+                  <Num valor={o.pct} unidade="pct" onChange={(v) => mudarLinha({ pct: v })} rotulo="Percentual" />
+                  <Selecao<"venda" | "recebido"> valor={o.base} rotulo="Base da dedução" onChange={(v) => mudarLinha({ base: v })}
+                    opcoes={[{ id: "venda", nome: "Valor da venda (VGV), no mês da venda" }, { id: "recebido", nome: "Recebido dos compradores, mês a mês" }]} />
+                  <Excluir rotulo="Excluir dedução" onClick={() => set({ deducoes: { ...p.deducoes, outras: (p.deducoes.outras ?? []).filter((_, j) => j !== k) } })} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Bloco>
+      <Bloco
         titulo="Cronograma de licenciamento" nota={`Soma: ${meses(lic)}. As vendas da primeira fase começam depois da última etapa.`}
         acoes={
           <>
@@ -476,8 +501,6 @@ export function ListaDeSecoes({ ocultas, onChange }: { ocultas: string[]; onChan
 /* O que aparece na página desta proposta: cada seção e cada bloco pode ser exibido ou ocultado. O mesmo pode ser
    feito na prévia, com um clique no bloco. Os textos são alterados na prévia; aqui ficam listados os já alterados. */
 export function AbaSecoes({ p, set, inst }: PropsAba) {
-  const alterados = TEXTOS.filter((t) => typeof p.textos[t.chave] === "string" && p.textos[t.chave].trim());
-  const semTexto = (chave: string) => { const t = { ...p.textos }; delete t[chave]; set({ textos: t }); };
   const igualAoPadrao = p.ocultas.length === inst.ocultas.length && p.ocultas.every((x) => inst.ocultas.includes(x));
   return (
     <div className="space-y-4">
@@ -487,24 +510,15 @@ export function AbaSecoes({ p, set, inst }: PropsAba) {
       >
         <ListaDeSecoes ocultas={p.ocultas} onChange={(o) => set({ ocultas: o })} />
       </Bloco>
-      <Bloco titulo="Textos alterados nesta proposta" nota='Para alterar um texto, abra a aba "Prévia" e clique nele. A alteração vale só para esta proposta; o padrão de todas as propostas fica em "Padrão do painel".'>
-        {!alterados.length ? (
-          <p className="text-sm text-muted-foreground">Nenhum: a página usa os textos do padrão da Young.</p>
-        ) : (
-          <ul className="space-y-3">
-            {alterados.map((t) => (
-              <li key={t.chave} className="rounded-md border p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">{t.secao} · {t.rotulo}</span>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => semTexto(t.chave)}><RotateCcw className="mr-1 h-3.5 w-3.5" />Voltar ao padrão</Button>
-                </div>
-                <p className="mt-1">{p.textos[t.chave]}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Padrão: {molde(inst.textos, t.chave)}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Bloco>
+      <EditorDeTextos
+        alterados={p.textos} base={(chave) => molde(inst.textos, chave)} nomeDaBase="padrão da Young"
+        onChange={(textos) => {
+          // Texto igual ao padrão da Young deixa de ser uma alteração desta proposta.
+          const limpo = Object.fromEntries(Object.entries(textos).filter(([chave, valor]) => valor.trim() !== molde(inst.textos, chave)));
+          set({ textos: limpo });
+        }}
+        nota='Valem só para esta proposta; o padrão de todas fica em "Padrão do painel". Também dá para alterar clicando no texto, na aba Prévia.'
+      />
     </div>
   );
 }

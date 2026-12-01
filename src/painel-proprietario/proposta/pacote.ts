@@ -5,6 +5,7 @@
    Bloco oculto não manda o dado: se "Vendas no lançamento" está oculto, a tabela de lançamentos não vai no pacote.
    A exceção é a prévia (completo = true), que precisa de tudo para o bloco poder ser mostrado de novo com um clique. */
 import { limparOcultas, visivel } from "./blocos";
+import { outrasDeducoes } from "./calculo";
 import { juntarTextos } from "./textos";
 import type { Institucional, PacoteCliente, Proposta } from "./tipos";
 
@@ -51,6 +52,7 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
         pis: p.deducoes.impostos.pis, cofins: p.deducoes.impostos.cofins, csll: p.deducoes.impostos.csll,
         irpj: p.deducoes.impostos.irpj, irpjAdicional: p.deducoes.impostos.irpjAdicional,
       },
+      outras: outrasDeducoes(p.deducoes).map((o) => ({ nome: o.nome, pct: o.pct, base: o.base })),
     },
     cronograma: p.cronograma.map((e) => ({ nome: e.nome, meses: e.meses })),
     dataProposta: p.dataProposta,
@@ -126,6 +128,8 @@ export function pendencias(p: Proposta): string[] {
     if (c.vistaPct < 1 && !c.financiamentos.some((x) => x.pct > 0)) f.push(`Cenário ${k}: tipo de financiamento`);
   }
   if (p.deducoes.regime === "ret" && !(p.deducoes.retPct > 0)) f.push("Alíquota do RET");
+  if ((p.deducoes.outras ?? []).some((o) => o.pct > 0 && !o.nome.trim())) f.push("Deduções: nome de cada dedução com percentual");
+  if ((p.deducoes.outras ?? []).some((o) => !(o.pct >= 0 && o.pct < 1))) f.push("Deduções: percentuais entre 0% e 100%");
   if (p.distratos?.ativo) {
     const d = p.distratos;
     for (const k of ["pessimista", "realista", "otimista"] as const) {
