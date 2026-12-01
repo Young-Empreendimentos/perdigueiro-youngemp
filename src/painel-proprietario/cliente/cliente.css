@@ -184,6 +184,45 @@ tr.sub td:first-child { padding-left: 22px; }
 .detalhe { margin-top: 14px; }
 .detalhe summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; text-decoration: underline; }
 
+/* ── Permuta financeira: premissas dos cenários e planilha do fluxo ── */
+.premissas { margin-top: 12px; }
+.premissas-resumo { margin: 0; font-size: 0.94rem; color: var(--tinta2); }
+.premissas-resumo strong { color: var(--tinta); font-weight: 600; }
+.premissas .detalhe { margin-top: 2px; }
+.tabela-cenarios { table-layout: fixed; font-size: 0.88rem; }
+.tabela-cenarios th, .tabela-cenarios td { padding: 9px 6px; overflow-wrap: anywhere; }
+.tabela-cenarios th:first-child { width: 27%; padding-left: 0; }
+.tabela-cenarios thead th { text-align: left; text-transform: none; letter-spacing: 0; font-size: 0.8rem; white-space: nowrap; overflow-wrap: normal; }
+.tabela-cenarios tbody th { font-family: var(--texto); font-weight: 400; font-size: 0.84rem; color: var(--tinta2); text-transform: none; letter-spacing: 0; white-space: normal; }
+.tabela-cenarios small { display: block; font-size: 0.76rem; font-weight: 400; color: var(--suave); line-height: 1.3; margin-top: 2px; }
+.tabela-cenarios .escolhido { background: #fff3ec; }
+.tabela-cenarios thead th.escolhido { color: var(--preto); box-shadow: inset 0 3px 0 var(--laranja); }
+.tabela-cenarios tr.resultado td, .tabela-cenarios tr.resultado th { border-top: 2px solid var(--preto); }
+.planilha-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px 0 10px; }
+.planilha-topo .segmentado { flex: 1 1 220px; max-width: 300px; }
+.planilha-caixa { margin: 0; border: 1px solid var(--fio); border-radius: 4px; -webkit-overflow-scrolling: touch; }
+.planilha { width: max-content; min-width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; }
+.planilha th, .planilha td { padding: 8px 8px; white-space: nowrap; background: var(--branco); }
+.planilha thead th { position: sticky; top: 0; font-size: 0.76rem; background: var(--cinza-claro); color: var(--tinta2); vertical-align: bottom; }
+.planilha thead th small { display: block; font-family: var(--texto); font-weight: 400; font-size: 0.72rem; text-transform: none; letter-spacing: 0; color: var(--suave); }
+.planilha tbody th, .planilha .col-rotulo { position: sticky; left: 0; z-index: 2; width: 112px; min-width: 112px; max-width: 112px; white-space: normal; text-align: left;
+  font-family: var(--texto); font-weight: 500; font-size: 0.84rem; color: var(--tinta); text-transform: none; letter-spacing: 0; box-shadow: 1px 0 0 var(--fio); }
+.planilha thead .col-rotulo { z-index: 3; background: var(--cinza-claro); font-family: var(--titulo); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tinta2); }
+.planilha tbody th small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--suave); line-height: 1.3; }
+@media (min-width: 720px) {
+  .planilha { font-size: 0.9rem; }
+  .planilha th, .planilha td { padding: 9px 12px; }
+  .planilha tbody th, .planilha .col-rotulo { width: 230px; min-width: 230px; max-width: 230px; }
+}
+.planilha .col-total { background: #f7f7f8; font-weight: 600; box-shadow: 1px 0 0 var(--fio); }
+.planilha thead .col-total { background: var(--cinza-claro); }
+.planilha tr.forte td, .planilha tr.forte th { font-weight: 600; border-top: 1px solid var(--cinza-fraco); }
+.planilha tr.leve td, .planilha tr.leve th { color: var(--suave); font-weight: 400; }
+.planilha tr.destaque td, .planilha tr.destaque th { background: var(--preto); color: var(--branco); font-weight: 600; font-size: 0.9rem; }
+.planilha tr:last-child td, .planilha tr:last-child th { border-bottom: 0; }
+.planilha .vazio { color: var(--cinza-fraco); }
+.planilha tr.destaque .vazio { color: #6b6b6e; }
+
 /* ── Mercado ── */
 .mapa-caixa { position: relative; }
 .mapa { height: 300px; background: var(--cinza-claro); border-radius: 4px; z-index: 0; }

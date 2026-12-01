@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { decimal, inteiro, lotes as fLotes, meses, mesCurto, NOME_CENARIO, pct, pct2, reais, reaisCurto } from "../../formato";
+import { decimal, inteiro, lotes as fLotes, meses, mesCurto, NOME_CENARIO, pct, reaisCurto } from "../../formato";
 import { mesDeIndice, indiceMes } from "../../motor/motor";
 import {
-  comLancamento, comRitmo, corrigirPeloIpca, fluxoFinanceira, impostoTotal, limitesDeVelocidade, mesesLicenciamento, porAno, REGIME_CURTO, ritmo,
+  comLancamento, comRitmo, corrigirPeloIpca, fluxoFinanceira, limitesDeVelocidade, mesesLicenciamento, porAno, ritmo,
 } from "../../proposta/calculo";
 import type { Cenario } from "../../proposta/tipos";
 import type { Contexto } from "../contexto";
 import { Bloco, T } from "../edicao";
 import { GraficoAnual, type BarraAno } from "../Grafico";
+import { PlanilhaFluxo, PremissasCenarios } from "../PlanilhaFluxo";
 import { Numero, Regua, Secao, Segmentado } from "../pecas";
 
 const soma = (v: number[]) => v.reduce((x, y) => x + y, 0);
@@ -46,7 +47,7 @@ export function Fluxo({ c }: { c: Contexto }) {
     if (novo < lim.ritmoMin || novo > lim.ritmoMax) n = comRitmo(n, Math.min(lim.ritmoMax, Math.max(lim.ritmoMin, novo)));
     c.setVenda(n);
   };
-  const imp = impostoTotal(p.deducoes);
+  const corrigir = (serie: number[]) => (comIpca ? corrigirPeloIpca(serie, p.ipcaAno as number) : serie);
 
   let acMeses = 0;
   const etapas = p.cronograma.map((e) => ({ ...e, fim: (acMeses += Math.max(0, Math.round(e.meses))) }));
@@ -106,6 +107,10 @@ export function Fluxo({ c }: { c: Contexto }) {
                 )}
               </div>
 
+              <Bloco id="fluxo.premissas">
+                <PremissasCenarios p={p} a={a} lotes={pr.lotes} cenario={c.cenario} venda={c.venda} mexida={c.velocidadeMexida} mes={mes} />
+              </Bloco>
+
               <div className="numeros">
                 <Numero destaque rotulo={comIpca ? "Total a receber, corrigido" : "Total a receber"} valor={reaisCurto(total)} nota={comIpca ? `${reaisCurto(f.total)} em reais de hoje` : "em reais de hoje"} />
                 <Numero rotulo="Primeiro repasse" valor={f.primeiroMes !== null ? mes(f.primeiroMes) : "—"} nota={`${meses(lic)} depois do aceite`} />
@@ -118,19 +123,12 @@ export function Fluxo({ c }: { c: Contexto }) {
                 <Segmentado rotulo="Visão do gráfico" valor={acumulado ? "ac" : "ano"} onChange={(v) => setAcumulado(v === "ac")} opcoes={[{ id: "ano", nome: "Por ano" }, { id: "ac", nome: "Acumulado" }]} />
               </div>
               <GraficoAnual barras={barras} acumulado={acumulado} licenciamentoMeses={lic} />
-              <details className="detalhe">
-                <summary>Ver em tabela</summary>
-                <div className="tabela-rolavel">
-                  <table>
-                    <thead><tr><th>Ano</th><th>Período</th><th className="num">Recebimento</th><th className="num">Acumulado</th></tr></thead>
-                    <tbody>
-                      {barras.map((b) => (
-                        <tr key={b.ano}><td>{b.ano}</td><td>{b.periodo}</td><td className="num">{reais(b.valor)}</td><td className="num">{reais(b.acumulado)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
+
+              <Bloco id="fluxo.deducoes" className="deducoes">
+                <T k="fluxo.deducoes.titulo" como="h4" />
+                <T k="fluxo.deducoes.texto" como="p" className="suave" />
+                <PlanilhaFluxo p={p} f={f} corrigir={corrigir} corrigido={!!comIpca} mes={mes} />
+              </Bloco>
 
               <Bloco id="fluxo.velocidade" className="velocidade">
                 <T k="fluxo.velocidade.titulo" como="h4" />
@@ -153,19 +151,6 @@ export function Fluxo({ c }: { c: Contexto }) {
                 </p>
               </Bloco>
 
-              <Bloco id="fluxo.deducoes" className="deducoes">
-                <T k="fluxo.deducoes.titulo" como="h4" />
-                <T k="fluxo.deducoes.texto" como="p" className="suave" />
-                <table className="conta">
-                  <tbody>
-                    <tr><td>Sua participação nos recebimentos ({pct(p.permutaPct)})</td><td className="num">{reais(f.bruto)}</td></tr>
-                    <tr><td>Impostos ({pct2(imp)} do recebido, {REGIME_CURTO[p.deducoes.regime]})</td><td className="num">− {reais(f.imposto)}</td></tr>
-                    <tr><td>Comissão de venda ({pct2(p.deducoes.comissao)} do valor do lote)</td><td className="num">− {reais(f.comissao)}</td></tr>
-                    <tr><td>Taxa de administração ({pct2(p.deducoes.taxaAdm)})</td><td className="num">− {reais(f.taxaAdm)}</td></tr>
-                    <tr className="total"><td>Você recebe</td><td className="num">{reais(f.total)}</td></tr>
-                  </tbody>
-                </table>
-              </Bloco>
               <T k={c.simulando ? "proposta.aviso.simulacao" : "fluxo.financeira.aviso"} como="p" className={"aviso " + (c.simulando ? "simulacao" : "neutro")} />
             </Bloco>
           )}

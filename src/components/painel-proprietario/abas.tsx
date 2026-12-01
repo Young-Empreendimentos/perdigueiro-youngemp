@@ -10,7 +10,7 @@ import { codigoDaProposta, decimal, hectares, inteiro, meses, NOME_CENARIO, pct,
 import { camposDoPerdigueiro, type OrigemPerdigueiro } from "@/painel-proprietario/origem";
 import { BLOCOS, SECOES } from "@/painel-proprietario/proposta/blocos";
 import { fluxoFinanceira, impostoTotal, mesesLicenciamento, produto, REGIME_CURTO, referencia, ritmo, somaDosImpostos } from "@/painel-proprietario/proposta/calculo";
-import { CRONOGRAMA_PADRAO } from "@/painel-proprietario/proposta/padrao";
+import { CRONOGRAMA_PADRAO, DISTRATOS_PADRAO, RAZAO_DE_VENDA_PADRAO } from "@/painel-proprietario/proposta/padrao";
 import { molde, TEXTOS } from "@/painel-proprietario/proposta/textos";
 import type { Amostra, Cenario, CenarioVenda, Institucional, Proposta, RegimeTributario, SituacaoRegularizacao } from "@/painel-proprietario/proposta/tipos";
 import { Bloco, Campo, CampoFaixa, Grade, Marcar, Num, Selecao, Texto } from "./campos";
@@ -210,6 +210,41 @@ export function AbaCenarios({ p, set }: PropsAba) {
             );
           })}
         </div>
+      </Bloco>
+      <Bloco
+        titulo="Distratos (opcional)"
+        nota="Desligado por padrão: os distratos não entram no cálculo e o proprietário não vê nada sobre eles. Ligado, o cálculo passa a considerar que parte das vendas é desfeita e o lote é vendido de novo, e o proprietário vê a premissa e as linhas na planilha do fluxo."
+        acoes={p.distratos.ativo ? <Button type="button" variant="outline" size="sm" onClick={() => set({ distratos: { ...DISTRATOS_PADRAO, ativo: true }, cenarios: { pessimista: { ...p.cenarios.pessimista, razaoVenda: RAZAO_DE_VENDA_PADRAO.pessimista }, realista: { ...p.cenarios.realista, razaoVenda: RAZAO_DE_VENDA_PADRAO.realista }, otimista: { ...p.cenarios.otimista, razaoVenda: RAZAO_DE_VENDA_PADRAO.otimista } } })}>Voltar aos números sugeridos</Button> : undefined}
+      >
+        <Marcar marcado={p.distratos.ativo === true} onChange={(v) => set({ distratos: { ...p.distratos, ativo: v } })}>Incluir distratos no cálculo e mostrar ao proprietário</Marcar>
+        {p.distratos.ativo && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {CENARIOS.map((k) => {
+                const r = p.cenarios[k].razaoVenda ?? RAZAO_DE_VENDA_PADRAO[k];
+                return (
+                  <Campo key={k} rotulo={`Razão de venda: ${NOME_CENARIO[k].toLowerCase()}`} ajuda={r >= 1 ? `${pct(1 - 1 / r, 0)} das vendas desfeitas; ${inteiro(pr.lotes * r)} contratos para ${inteiro(pr.lotes)} lotes` : "Precisa ser 1 ou mais"}>
+                    <Num valor={r} onChange={(v) => mudar(k, { razaoVenda: v })} invalido={!(r >= 1 && r <= 3)} />
+                  </Campo>
+                );
+              })}
+            </div>
+            <Grade>
+              <Campo rotulo="Meses da venda ao distrato" ajuda="Histórico: 8 meses na desistência, 25 na inadimplência."><Num valor={p.distratos.mesesAteDistrato} unidade="int" onChange={(v) => set({ distratos: { ...p.distratos, mesesAteDistrato: v } })} /></Campo>
+              <Campo rotulo="Recebido até o distrato" ajuda="Parte do valor do lote paga antes de sair. Histórico: 10% (7% na desistência, 18% na consolidação)."><Num valor={p.distratos.recebidoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, recebidoPct: v } })} /></Campo>
+              <Campo rotulo="Retenção" ajuda="Parte do recebido que fica. Histórico: devolução perto de 7% do pago na desistência e zero na consolidação."><Num valor={p.distratos.retencaoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, retencaoPct: v } })} /></Campo>
+              <Campo rotulo="Custo por distrato" ajuda="Parte do valor do lote: ITBI da consolidação (2%), emolumentos e leilão. Média de 3,5%."><Num valor={p.distratos.custoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, custoPct: v } })} /></Campo>
+              <Campo rotulo="Comissão paga na venda desfeita" ajuda="Parte da comissão cheia que chega a ser paga; o resto é cancelado. Histórico: perto de 30%."><Num valor={p.distratos.comissaoPagaPct ?? 1} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, comissaoPagaPct: v } })} /></Campo>
+              <Campo rotulo="Meses do distrato à revenda" ajuda="Histórico: mediana de 4 meses."><Num valor={p.distratos.mesesAteRevenda} unidade="int" onChange={(v) => set({ distratos: { ...p.distratos, mesesAteRevenda: v } })} /></Campo>
+            </Grade>
+            <p className="text-sm text-muted-foreground">
+              Razão de venda = contratos assinados ÷ lotes. No histórico da Young, sobre os lotes vendidos e sem contar trocas de titular ou de lote:
+              Ilha dos Açores 1,54 em 6 anos; Montecarlo 1,30; Aurora 1,27 em 2,6 anos e subindo; Algarve 1,22; Parque Lorena I e II, 1,09 e 1,11.
+              O ritmo de venda dos cenários passa a ser de vendas brutas, então vender tudo leva mais tempo.
+              A comissão não é estornada no distrato, e a revenda paga comissão normalmente. O proprietário recebe sobre a receita líquida das devoluções.
+            </p>
+          </>
+        )}
       </Bloco>
     </div>
   );

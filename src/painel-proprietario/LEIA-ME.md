@@ -29,6 +29,23 @@ São três peças:
 - Quem assina começa sendo **quem cadastrou a proposta** no Perdigueiro.
 - Painel gravado no formato antigo é convertido ao ser lido (`proposta/normalizar.ts`).
 
+## Permuta financeira em detalhe (pedido de Eduardo em 01/12/2026, terceiro lote)
+
+- A página abre no cenário **realista**.
+- **Premissas dos cenários**: uma frase com o essencial do cenário escolhido e, recolhida, a tabela dos três cenários lado a lado (lançamento, prazo, à vista, financiamentos, total a receber e último repasse). Bloco `fluxo.premissas`.
+- **Planilha do fluxo**, por ano ou mês a mês: lotes vendidos, receita total, impostos, comissão, taxa de administração, receita líquida, participação e distribuição (com a acumulada). Bloco `fluxo.deducoes`; componente `cliente/PlanilhaFluxo.tsx`. As linhas saem de `fluxoFinanceira` (`linhas`) e fecham mês a mês com o motor: receita líquida × participação = o que o proprietário recebe (teste em `calculo.test.ts`).
+
+## Distratos (opcional; pedido de Eduardo em 01/12/2026)
+
+**Desligados por padrão**: não entram no cálculo, não vão no pacote e o proprietário não vê nada. Ligam-se na aba Cenários do painel (`distratos.ativo`). Ligados:
+
+- Cada cenário tem a sua **razão de venda** (contratos assinados ÷ lotes; 1,30 = 30% a mais de contratos que lotes). De cada venda, a fração 1 − 1/razão é desfeita.
+- O ritmo de venda do cenário passa a ser de vendas brutas: o lote desfeito volta ao estoque e é vendido de novo, então vender tudo leva mais tempo (`vendasComDistratos`).
+- Contrato desfeito: o comprador paga uma parte do lote até o distrato; no distrato devolve-se o que não é retido e pagam-se os custos (tabelionato, registro, leiloeiro). Da comissão dessa venda só se paga uma parte (`comissaoPagaPct`): a já paga não é estornada e a restante é cancelada.
+- O motor de viabilidade calcula os contratos que ficam (vendas mês a mês); os desfeitos entram por cima, em `fluxoFinanceira`. O motor não foi alterado. Se a viabilidade ganhar distratos no motor, trocar esta camada pela dele.
+- O proprietário vê a premissa na tabela de cenários e as linhas "lotes distratados", "devoluções de distratos" e "custos de distratos" na planilha.
+- Números sugeridos (`DISTRATOS_PADRAO`, `RAZAO_DE_VENDA_PADRAO`): do histórico do Sienge medido em 01/12/2026 (contratos, parcelas, contas pagas e comissões), anotado em `proposta/padrao.ts`: recebido de 10% do lote, retenção de 90%, 30% da comissão paga na venda desfeita. O custo de 3,5% do lote é de Eduardo (ITBI de 2% mais emolumentos e leilão). Regras confirmadas por ele em 01/12/2026: a comissão não é estornada no distrato; o proprietário recebe sobre a receita líquida das devoluções; a revenda paga comissão normalmente.
+
 ## Pastas
 
 | Pasta | O que tem |

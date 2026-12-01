@@ -12,6 +12,7 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
   const ocultas = limparOcultas(p.ocultas);
   const ve = (id: string) => opcoes.completo || visivel(ocultas, id);
   const faixa = (f: { ref: number; min: number; max: number }) => ({ ref: f.ref, min: f.min, max: f.max });
+  const comDistratos = p.distratos?.ativo === true;
   return {
     versao: 2,
     slug: p.slug,
@@ -30,10 +31,17 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
     valorM2: faixa(p.valorM2),
     fases: p.fases.map((f) => ({ nome: f.nome, parte: f.parte, mesesAposPrimeira: f.mesesAposPrimeira })),
     cenarios: {
-      pessimista: cenario(p.cenarios.pessimista),
-      realista: cenario(p.cenarios.realista),
-      otimista: cenario(p.cenarios.otimista),
+      pessimista: cenario(p.cenarios.pessimista, comDistratos),
+      realista: cenario(p.cenarios.realista, comDistratos),
+      otimista: cenario(p.cenarios.otimista, comDistratos),
     },
+    // Distratos desligados: nem as premissas nem as razões de venda vão para o proprietário.
+    distratos: comDistratos
+      ? {
+          mesesAteDistrato: p.distratos.mesesAteDistrato, recebidoPct: p.distratos.recebidoPct, retencaoPct: p.distratos.retencaoPct,
+          custoPct: p.distratos.custoPct, comissaoPagaPct: p.distratos.comissaoPagaPct ?? 1, mesesAteRevenda: p.distratos.mesesAteRevenda,
+        }
+      : null,
     deducoes: {
       taxaAdm: p.deducoes.taxaAdm,
       comissao: p.deducoes.comissao,
@@ -92,8 +100,9 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
   };
 }
 
-function cenario(c: Proposta["cenarios"]["realista"]) {
+function cenario(c: Proposta["cenarios"]["realista"], comDistratos: boolean) {
   return {
+    ...(comDistratos ? { razaoVenda: c.razaoVenda ?? 1 } : {}),
     lancPct: c.lancPct, modoRitmo: c.modoRitmo, prazoMeses: c.prazoMeses, vendasMes: c.vendasMes, vistaPct: c.vistaPct,
     financiamentos: c.financiamentos.map((f) => ({ pct: f.pct, entrada: f.entrada, parcelas: f.parcelas, jurosAno: f.jurosAno })),
   };
@@ -117,6 +126,15 @@ export function pendencias(p: Proposta): string[] {
     if (c.vistaPct < 1 && !c.financiamentos.some((x) => x.pct > 0)) f.push(`Cenário ${k}: tipo de financiamento`);
   }
   if (p.deducoes.regime === "ret" && !(p.deducoes.retPct > 0)) f.push("Alíquota do RET");
+  if (p.distratos?.ativo) {
+    const d = p.distratos;
+    for (const k of ["pessimista", "realista", "otimista"] as const) {
+      const r = p.cenarios[k].razaoVenda ?? 1;
+      if (!(r >= 1 && r <= 3)) f.push(`Cenário ${k}: razão de venda entre 1 e 3`);
+    }
+    if (!(d.mesesAteDistrato >= 1) || !(d.mesesAteRevenda >= 0)) f.push("Distratos: prazos até o distrato e até a revenda");
+    if (!(d.recebidoPct >= 0 && d.recebidoPct <= 1) || !(d.retencaoPct >= 0 && d.retencaoPct <= 1) || !(d.custoPct >= 0 && d.custoPct <= 1) || !((d.comissaoPagaPct ?? 1) >= 0 && (d.comissaoPagaPct ?? 1) <= 1)) f.push("Distratos: percentuais entre 0% e 100%");
+  }
   if (!p.cronograma.length) f.push("Cronograma de licenciamento");
   if (!p.validade) f.push("Validade da proposta");
   if (!p.responsavel.nome.trim()) f.push("Quem assina a proposta");

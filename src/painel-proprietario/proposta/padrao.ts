@@ -4,7 +4,7 @@
    Só o app interno importa este arquivo: nada daqui entra na página do proprietário. */
 import { OCULTAS_PADRAO } from "./blocos";
 import { ESQUEMA_ATUAL } from "./tipos";
-import type { Aderencia, CenarioVenda, Deducoes, Etapa, Institucional, Proposta, Regularizacao } from "./tipos";
+import type { Aderencia, Cenario, CenarioVenda, Deducoes, Distratos, Etapa, Institucional, Proposta, Regularizacao } from "./tipos";
 
 /* Cronograma de licenciamento da carta (tabela 6): 18 meses até o registro do parcelamento do solo. */
 export const CRONOGRAMA_PADRAO: Etapa[] = [
@@ -27,6 +27,30 @@ export const DEDUCOES_PADRAO: Deducoes = {
   regime: "presumido",
   retPct: 0.04,
   impostos: { pis: 0.0065, cofins: 0.03, csll: 0.0108, irpj: 0.012, irpjAdicional: 0.008 },
+};
+
+/* Distratos: desligados por padrão (decisão de Eduardo em 01/12/2026). Os números sugeridos vêm do histórico da
+   Young no espelho do Sienge, medido em 01/12/2026 (contratos, parcelas, contas pagas de 2020 a 11/2026 e
+   comissões), e são ponto de partida, não regra. Trocas de titular ou de lote e o cancelamento do Itaqui ficam fora.
+   - razão de venda (contratos ÷ lotes vendidos): Ilha dos Açores 1,54 em 6 anos; Montecarlo 1,30; Aurora 1,27 em
+     2,6 anos e subindo (15, 16 e 43 cancelamentos por ano); Algarve 1,22; Parque Lorena I e II, 1,09 e 1,11.
+   - da venda ao distrato: desistência, mediana de 8 meses; inadimplência e consolidação, 25 meses.
+   - recebido até o distrato: 10% do valor do contrato (6,7% na desistência, 18,5% na consolidação ou leilão, 5,1%
+     na inadimplência sem consolidação); 139 de 461 cancelados não tinham pago nada.
+   - devolução: exceção e pequena. Combinada em 25 de 461 cancelados; perto de 7% do pago na desistência e zero na
+     consolidação. A conta de devoluções soma R$ 422 mil em sete anos (R$ 138 mil são do Itaqui). Daí a retenção
+     sugerida de 90%, um pouco abaixo do histórico porque há devoluções fora dessa conta e outras a caminho.
+   - custos: não ficam separados nos dados. Eduardo (01/12/2026): 3,5% do valor do imóvel na média, porque a
+     consolidação paga ITBI, normalmente de 2%, mais emolumentos e leilão.
+   - comissão: a já paga não é estornada e a ainda não paga é cancelada. Nos contratos cancelados, R$ 60 mil pagos
+     contra R$ 150 mil cancelados: perto de 30% da comissão chega a ser paga.
+   - lote distratado é revendido em cerca de 4 meses (mediana), por preço parecido.
+   Regras confirmadas por Eduardo em 01/12/2026: a comissão não é estornada no distrato; o proprietário recebe sobre
+   a receita líquida das devoluções (a devolução é uma dedução da receita, dividida no percentual dele); e a comissão
+   da revenda é paga normalmente. */
+export const RAZAO_DE_VENDA_PADRAO: Record<Cenario, number> = { pessimista: 1.5, realista: 1.3, otimista: 1.15 };
+export const DISTRATOS_PADRAO: Distratos = {
+  ativo: false, mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.9, custoPct: 0.035, comissaoPagaPct: 0.3, mesesAteRevenda: 4,
 };
 
 /* Calculadora de aderência. Prazo, entrada, juros e comprometimento: os da seção 5 da carta.
@@ -135,7 +159,12 @@ export function propostaNova(): Proposta {
     tipo: "loteamento", permutaPct: 0, areaGlebaM2: 0,
     aproveitamento: faixaVazia(), tamanhoLote: faixaVazia(), valorM2: faixaVazia(),
     fases: [{ nome: "Fase única", parte: 1, mesesAposPrimeira: 0 }],
-    cenarios: { pessimista: cenarioVazio(), realista: cenarioVazio(), otimista: cenarioVazio() },
+    cenarios: {
+      pessimista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.pessimista },
+      realista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.realista },
+      otimista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.otimista },
+    },
+    distratos: { ...DISTRATOS_PADRAO },
     deducoes: structuredClone(DEDUCOES_PADRAO),
     cronograma: structuredClone(CRONOGRAMA_PADRAO),
     dataProposta: hoje(), validade: somarDias(hoje(), 30),
@@ -181,9 +210,9 @@ export function propostaDeExemplo(): Proposta {
     tamanhoLote: { ref: 250, min: 200, max: 360 },
     valorM2: { ref: 480, min: 380, max: 600 },
     cenarios: {
-      pessimista: { lancPct: 0.1, modoRitmo: "prazo", prazoMeses: 30, vendasMes: 0, vistaPct: 0.1, financiamentos: fin(0.1).map((f, i) => ({ ...f, pct: i ? 0.6 : 0.4 })) },
-      realista: { lancPct: 0.25, modoRitmo: "prazo", prazoMeses: 20, vendasMes: 0, vistaPct: 0.15, financiamentos: fin(0.1) },
-      otimista: { lancPct: 0.45, modoRitmo: "prazo", prazoMeses: 12, vendasMes: 0, vistaPct: 0.2, financiamentos: fin(0.3) },
+      pessimista: { razaoVenda: 1.5, lancPct: 0.1, modoRitmo: "prazo", prazoMeses: 30, vendasMes: 0, vistaPct: 0.1, financiamentos: fin(0.1).map((f, i) => ({ ...f, pct: i ? 0.6 : 0.4 })) },
+      realista: { razaoVenda: 1.3, lancPct: 0.25, modoRitmo: "prazo", prazoMeses: 20, vendasMes: 0, vistaPct: 0.15, financiamentos: fin(0.1) },
+      otimista: { razaoVenda: 1.15, lancPct: 0.45, modoRitmo: "prazo", prazoMeses: 12, vendasMes: 0, vistaPct: 0.2, financiamentos: fin(0.3) },
     },
     pesquisa: {
       nome: "Pesquisa de exemplo (fictícia)", data: "2026-11-01", origemId: null,

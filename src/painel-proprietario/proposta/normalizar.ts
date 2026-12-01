@@ -9,13 +9,18 @@
    - entram o nome da proposta e os textos alterados. */
 /* eslint-disable @typescript-eslint/no-explicit-any -- o que vem do banco pode estar num formato antigo: é lido campo a campo */
 import { limparOcultas, OCULTAS_PADRAO } from "./blocos";
-import { DEDUCOES_PADRAO, INSTITUCIONAL_PADRAO, nomeDaProposta, propostaNova } from "./padrao";
+import { DEDUCOES_PADRAO, DISTRATOS_PADRAO, INSTITUCIONAL_PADRAO, nomeDaProposta, propostaNova, RAZAO_DE_VENDA_PADRAO } from "./padrao";
 import { juntarTextos } from "./textos";
-import { ESQUEMA_ATUAL, type Faixa, type Institucional, type Proposta } from "./tipos";
+import { ESQUEMA_ATUAL, type Cenario, type CenarioVenda, type Faixa, type Institucional, type Proposta } from "./tipos";
 
 const faixa = (f: unknown): Faixa => {
   const o = (f ?? {}) as Partial<Faixa>;
   return { ref: Number(o.ref) || 0, min: Number(o.min) || 0, max: Number(o.max) || 0 };
+};
+
+const cenarios = (c: Record<Cenario, CenarioVenda>): Record<Cenario, CenarioVenda> => {
+  const um = (k: Cenario) => ({ ...c[k], razaoVenda: typeof c[k]?.razaoVenda === "number" && c[k].razaoVenda! >= 1 ? c[k].razaoVenda : RAZAO_DE_VENDA_PADRAO[k] });
+  return { pessimista: um("pessimista"), realista: um("realista"), otimista: um("otimista") };
 };
 
 export function normalizarPainel(bruto: unknown): Proposta {
@@ -55,7 +60,9 @@ export function normalizarPainel(bruto: unknown): Proposta {
     areaGlebaM2: Number(b.areaGlebaM2) || 0,
     aproveitamento: faixa(b.aproveitamento), tamanhoLote, valorM2,
     fases: Array.isArray(b.fases) && b.fases.length ? b.fases : base.fases,
-    cenarios: b.cenarios ?? base.cenarios,
+    cenarios: cenarios(b.cenarios ?? base.cenarios),
+    // Distratos: painel antigo não tinha; entra desligado, com os números sugeridos.
+    distratos: { ...DISTRATOS_PADRAO, ...(b.distratos ?? {}), ativo: b.distratos?.ativo === true },
     deducoes: {
       ...structuredClone(DEDUCOES_PADRAO), ...(b.deducoes ?? {}),
       regime: b.deducoes?.regime === "ret" ? "ret" : "presumido",
