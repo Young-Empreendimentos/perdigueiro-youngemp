@@ -38,6 +38,7 @@ export interface Distratos {
   recebidoPct: number;        // recebido de um contrato distratado até o distrato, como parte do valor do lote
   retencaoPct: number;        // parte do recebido que fica; o resto é devolvido ao comprador no distrato
   custoPct: number;           // tabelionato, registro, leiloeiro etc., como parte do valor do lote, no mês do distrato
+  comissaoPagaPct?: number;   // parte da comissão cheia que chega a ser paga numa venda desfeita (o resto é cancelado). Ausente = toda
   mesesAteRevenda: number;    // do distrato até o lote ser vendido de novo
 }
 

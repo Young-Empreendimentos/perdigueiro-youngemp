@@ -231,15 +231,17 @@ export function AbaCenarios({ p, set }: PropsAba) {
             </div>
             <Grade>
               <Campo rotulo="Meses da venda ao distrato" ajuda="Histórico: 8 meses na desistência, 25 na inadimplência."><Num valor={p.distratos.mesesAteDistrato} unidade="int" onChange={(v) => set({ distratos: { ...p.distratos, mesesAteDistrato: v } })} /></Campo>
-              <Campo rotulo="Recebido até o distrato" ajuda="Parte do valor do lote que o comprador paga antes de sair."><Num valor={p.distratos.recebidoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, recebidoPct: v } })} /></Campo>
-              <Campo rotulo="Retenção" ajuda="Parte do recebido que fica. O resto é devolvido no distrato."><Num valor={p.distratos.retencaoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, retencaoPct: v } })} /></Campo>
+              <Campo rotulo="Recebido até o distrato" ajuda="Parte do valor do lote paga antes de sair. Histórico: 10% (7% na desistência, 18% na consolidação)."><Num valor={p.distratos.recebidoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, recebidoPct: v } })} /></Campo>
+              <Campo rotulo="Retenção" ajuda="Parte do recebido que fica. Histórico: devolução perto de 7% do pago na desistência e zero na consolidação."><Num valor={p.distratos.retencaoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, retencaoPct: v } })} /></Campo>
               <Campo rotulo="Custo por distrato" ajuda="Tabelionato, registro, leiloeiro: parte do valor do lote."><Num valor={p.distratos.custoPct} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, custoPct: v } })} /></Campo>
+              <Campo rotulo="Comissão paga na venda desfeita" ajuda="Parte da comissão cheia que chega a ser paga; o resto é cancelado. Histórico: perto de 30%."><Num valor={p.distratos.comissaoPagaPct ?? 1} unidade="pct" onChange={(v) => set({ distratos: { ...p.distratos, comissaoPagaPct: v } })} /></Campo>
               <Campo rotulo="Meses do distrato à revenda" ajuda="Histórico: mediana de 4 meses."><Num valor={p.distratos.mesesAteRevenda} unidade="int" onChange={(v) => set({ distratos: { ...p.distratos, mesesAteRevenda: v } })} /></Campo>
             </Grade>
             <p className="text-sm text-muted-foreground">
-              Razão de venda = contratos assinados ÷ lotes. No histórico da Young: Ilha dos Açores 1,50 em 6 anos; Aurora 1,14 em 2,6 anos; Parque Lorena I e II, 1,04 e 1,09.
-              O ritmo de venda dos cenários passa a ser de vendas brutas, então vender tudo leva mais tempo. A comissão é paga em toda venda, inclusive nas desfeitas.
-              A retenção de 85% é suposição: ainda não foi medida.
+              Razão de venda = contratos assinados ÷ lotes. No histórico da Young, sobre os lotes vendidos e sem contar trocas de titular ou de lote:
+              Ilha dos Açores 1,54 em 6 anos; Montecarlo 1,30; Aurora 1,27 em 2,6 anos e subindo; Algarve 1,22; Parque Lorena I e II, 1,09 e 1,11.
+              O ritmo de venda dos cenários passa a ser de vendas brutas, então vender tudo leva mais tempo.
+              Custo por distrato: não fica separado nos dados; consolidação e leilão custam perto de R$ 3 mil a R$ 5 mil, em cerca de um terço dos distratos.
             </p>
           </>
         )}

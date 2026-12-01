@@ -39,7 +39,7 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
     distratos: comDistratos
       ? {
           mesesAteDistrato: p.distratos.mesesAteDistrato, recebidoPct: p.distratos.recebidoPct, retencaoPct: p.distratos.retencaoPct,
-          custoPct: p.distratos.custoPct, mesesAteRevenda: p.distratos.mesesAteRevenda,
+          custoPct: p.distratos.custoPct, comissaoPagaPct: p.distratos.comissaoPagaPct ?? 1, mesesAteRevenda: p.distratos.mesesAteRevenda,
         }
       : null,
     deducoes: {
@@ -133,7 +133,7 @@ export function pendencias(p: Proposta): string[] {
       if (!(r >= 1 && r <= 3)) f.push(`Cenário ${k}: razão de venda entre 1 e 3`);
     }
     if (!(d.mesesAteDistrato >= 1) || !(d.mesesAteRevenda >= 0)) f.push("Distratos: prazos até o distrato e até a revenda");
-    if (!(d.recebidoPct >= 0 && d.recebidoPct <= 1) || !(d.retencaoPct >= 0 && d.retencaoPct <= 1) || !(d.custoPct >= 0 && d.custoPct <= 1)) f.push("Distratos: percentuais entre 0% e 100%");
+    if (!(d.recebidoPct >= 0 && d.recebidoPct <= 1) || !(d.retencaoPct >= 0 && d.retencaoPct <= 1) || !(d.custoPct >= 0 && d.custoPct <= 1) || !((d.comissaoPagaPct ?? 1) >= 0 && (d.comissaoPagaPct ?? 1) <= 1)) f.push("Distratos: percentuais entre 0% e 100%");
   }
   if (!p.cronograma.length) f.push("Cronograma de licenciamento");
   if (!p.validade) f.push("Validade da proposta");

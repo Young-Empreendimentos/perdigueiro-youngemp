@@ -41,10 +41,10 @@ São três peças:
 
 - Cada cenário tem a sua **razão de venda** (contratos assinados ÷ lotes; 1,30 = 30% a mais de contratos que lotes). De cada venda, a fração 1 − 1/razão é desfeita.
 - O ritmo de venda do cenário passa a ser de vendas brutas: o lote desfeito volta ao estoque e é vendido de novo, então vender tudo leva mais tempo (`vendasComDistratos`).
-- Contrato desfeito: o comprador paga uma parte do lote até o distrato; no distrato devolve-se o que não é retido e pagam-se os custos (tabelionato, registro, leiloeiro). A comissão é paga em toda venda.
+- Contrato desfeito: o comprador paga uma parte do lote até o distrato; no distrato devolve-se o que não é retido e pagam-se os custos (tabelionato, registro, leiloeiro). Da comissão dessa venda só se paga uma parte (`comissaoPagaPct`): a já paga não é estornada e a restante é cancelada.
 - O motor de viabilidade calcula os contratos que ficam (vendas mês a mês); os desfeitos entram por cima, em `fluxoFinanceira`. O motor não foi alterado. Se a viabilidade ganhar distratos no motor, trocar esta camada pela dele.
 - O proprietário vê a premissa na tabela de cenários e as linhas "lotes distratados", "devoluções de distratos" e "custos de distratos" na planilha.
-- Números sugeridos (`DISTRATOS_PADRAO`, `RAZAO_DE_VENDA_PADRAO`): do histórico do Sienge medido em 01/12/2026, anotado em `proposta/padrao.ts`. **A retenção de 85% é suposição**: as devoluções pagas não puderam ser medidas. Também falta confirmar se a comissão é estornada no distrato.
+- Números sugeridos (`DISTRATOS_PADRAO`, `RAZAO_DE_VENDA_PADRAO`): do histórico do Sienge medido em 01/12/2026 (contratos, parcelas, contas pagas e comissões), anotado em `proposta/padrao.ts`: recebido de 10% do lote, retenção de 90%, custo de 1,5% do lote, 30% da comissão paga na venda desfeita. A confirmar com Eduardo: a regra do repasse ao proprietário sobre devoluções e comissão de revenda, e o custo unitário de consolidação e leilão.
 
 ## Pastas
 

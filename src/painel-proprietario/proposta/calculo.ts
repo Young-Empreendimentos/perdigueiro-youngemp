@@ -177,7 +177,7 @@ export function vendasComDistratos(plano: number[], ritmoDepois: number, razao: 
    Sem distratos, é o resultado do motor de viabilidade. Com distratos (opcional), o motor calcula os contratos que
    ficam, com as vendas mês a mês vindas de vendasComDistratos, e os contratos desfeitos entram por cima: o comprador
    paga `recebidoPct` do lote, em parcelas iguais, da venda até o distrato; no distrato devolve-se a parte não retida
-   e pagam-se os custos; a comissão é paga em toda venda, inclusive nas desfeitas. */
+   e pagam-se os custos; da comissão de uma venda desfeita só se paga a parte `comissaoPagaPct` (o resto é cancelado). */
 export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): FluxoFinanceira {
   const lic = mesesLicenciamento(p.cronograma);
   const base = indiceMes(p.dataProposta.slice(0, 7));
@@ -223,8 +223,10 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
       desfeitas.forEach((q, k) => {
         if (!(q > 0)) return;
         const valor = q * lote, pago = valor * dz.d.recebidoPct;
-        // Na venda: comissão. Da venda ao distrato: o que o comprador paga. No distrato: devolução e custos.
-        for (let j = 0; j < m; j++) mais(mensal, ini + k + j, participacao * lancar(ini + k + j, pago / m, 0, j === 0 ? valor : 0, 0));
+        // Na venda: a parte da comissão que chega a ser paga. Da venda ao distrato: o que o comprador paga.
+        // No distrato: devolução e custos.
+        const comissionado = valor * Math.min(1, Math.max(0, dz.d.comissaoPagaPct ?? 1));
+        for (let j = 0; j < m; j++) mais(mensal, ini + k + j, participacao * lancar(ini + k + j, pago / m, 0, j === 0 ? comissionado : 0, 0));
         mais(mensal, ini + k + m, participacao * lancar(ini + k + m, 0, pago * (1 - dz.d.retencaoPct), 0, valor * dz.d.custoPct));
         mais(distratosMes, ini + k + m, q);
       });
