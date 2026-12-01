@@ -18,6 +18,7 @@ import Imobiliarias from "./pages/Imobiliarias";
 import Propostas from "./pages/Propostas";
 import Configuracoes from "./pages/Configuracoes";
 import PesquisasMercado from "./pages/PesquisasMercado";
+import PainelProprietario from "./pages/PainelProprietario";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -72,6 +73,16 @@ const App = () => (
                 <ProtectedRoute>
                   <AppLayout>
                     <Propostas />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/propostas/:id/painel"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <PainelProprietario />
                   </AppLayout>
                 </ProtectedRoute>
               }

@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Calendar, FileText, MapPin, Building2, Tag, ExternalLink, Clock, Loader2, DollarSign, Percent, Pencil, Save, X, Trash2 } from "lucide-react";
+import { Calendar, FileText, MapPin, Building2, Tag, ExternalLink, Clock, Loader2, DollarSign, Percent, Pencil, Save, X, Trash2, PanelsTopLeft } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,8 @@ import {
 import { PropostaWithGleba, usePropostas } from "@/hooks/usePropostas";
 import { useAuth } from "@/contexts/AuthContext";
 import { SemPermissaoError } from "@/lib/db";
+import { usePainelProprietario } from "@/hooks/usePainelProprietario";
+import { temPainelProprietario } from "@/lib/painelProprietario";
 import { toast } from "sonner";
 
 interface PropostaDetailsDialogProps {
@@ -54,6 +57,8 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
   const [percentualProposto, setPercentualProposto] = useState<string>("");
   const { getCartaPropostaUrl, updateProposta, deleteProposta } = usePropostas();
   const { isAdmin, user } = useAuth();
+  const navigate = useNavigate();
+  const painel = usePainelProprietario(proposta?.id, open && temPainelProprietario(proposta?.tipo));
 
   const canEditOrDelete = (() => {
     if (!proposta) return false;
@@ -129,6 +134,7 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
     setIsEditing(false);
   };
 
+  const showPainel = temPainelProprietario(proposta.tipo);
   const showPrecoHa = proposta.tipo === "compra" || proposta.tipo === "mista";
   const showPercentual = proposta.tipo === "parceria" || proposta.tipo === "mista";
 
@@ -339,6 +345,40 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
                 <p className="text-sm text-muted-foreground whitespace-pre-wrap">
                   {proposta.descricao}
                 </p>
+              </div>
+            </>
+          )}
+
+          {/* Painel do proprietário: página com link e senha para o dono da gleba */}
+          {showPainel && (
+            <>
+              <Separator />
+              <div>
+                <h4 className="font-medium mb-1">Painel do proprietário</h4>
+                <p className="text-sm text-muted-foreground mb-2">
+                  {painel.isLoading
+                    ? "Verificando…"
+                    : painel.isError
+                      ? "Não foi possível verificar a situação do painel."
+                      : !painel.data?.existe
+                        ? "Ainda não criado. O painel gera a página que o proprietário abre com link e senha."
+                        : !painel.data.publicadoEm
+                          ? "Criado, ainda não publicado."
+                          : painel.data.aberturas === 0
+                            ? `Publicado em ${format(new Date(painel.data.publicadoEm), "dd/MM/yyyy", { locale: ptBR })}. O proprietário ainda não abriu.`
+                            : `Publicado. Aberto pelo proprietário ${painel.data.aberturas} ${painel.data.aberturas === 1 ? "vez" : "vezes"}; a última em ${format(new Date(painel.data.ultimaAbertura!), "dd/MM/yyyy HH:mm", { locale: ptBR })}.`}
+                </p>
+                <Button
+                  variant="outline"
+                  className="w-full gap-2"
+                  onClick={() => {
+                    onOpenChange(false);
+                    navigate(`/propostas/${proposta.id}/painel`);
+                  }}
+                >
+                  <PanelsTopLeft className="h-4 w-4" />
+                  {painel.data?.existe ? "Abrir o painel do proprietário" : "Criar o painel do proprietário"}
+                </Button>
               </div>
             </>
           )}
