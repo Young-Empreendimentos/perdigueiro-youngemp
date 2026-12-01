@@ -1,87 +1,212 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ExternalLink, FileText } from "lucide-react";
+import { ArrowLeft, FilePlus2, PanelsTopLeft, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { perdigueiroDb } from "@/integrations/supabase/client";
-import { temPainelProprietario, urlDoPainel } from "@/lib/painelProprietario";
+import { PainelEditor } from "@/components/painel-proprietario/PainelEditor";
+import {
+  buscarInstitucional, buscarOrigem, buscarPainel, buscarPublicacao, excluirPainel, publicar, salvarInstitucional, salvarPainel, tirarDoAr,
+  type InfoPublicacao,
+} from "@/painel-proprietario/dados/banco";
+import { dataBr, hectares } from "@/painel-proprietario/formato";
+import { painelInicial, type OrigemPerdigueiro } from "@/painel-proprietario/origem";
+import { montarPacote } from "@/painel-proprietario/proposta/pacote";
+import type { Institucional, Proposta } from "@/painel-proprietario/proposta/tipos";
+import { temPainelProprietario } from "@/painel-proprietario/rotas";
+
+const ESPERA_MS = 800; // pausa na digitação antes de gravar
+type Gravacao = "parado" | "gravando" | "gravado" | "erro";
 
 /**
- * Painel do proprietário de uma proposta: parâmetros, prévia, link com senha e registro de aberturas.
- * A tela em si é do sistema de propostas (ver src/lib/painelProprietario.ts) e abre aqui numa moldura.
+ * Painel do proprietário de uma proposta de parceria ou mista: os parâmetros que geram a página enviada ao dono da
+ * gleba (link com senha), a prévia, a publicação e o registro de quando ele abriu. Um painel por proposta.
  */
 export default function PainelProprietario() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
-  const { data: proposta, isLoading, error } = useQuery({
-    queryKey: ["proposta-do-painel", id],
+  const consulta = useQuery({
+    queryKey: ["painel-proprietario-editor", id],
     enabled: !!id,
+    // Não reler ao voltar o foco da aba: reescreveria o que a pessoa está digitando.
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
+    gcTime: 0,
     queryFn: async () => {
-      const { data, error } = await perdigueiroDb
-        .from("propostas")
-        .select("id, tipo, data_proposta, gleba:glebas(apelido, numero)")
-        .eq("id", id)
-        .maybeSingle();
-      if (error) throw error;
-      return data as { id: string; tipo: string; data_proposta: string; gleba: { apelido: string | null; numero: number | null } | null } | null;
+      const [origem, painel, institucional] = await Promise.all([buscarOrigem(id!), buscarPainel(id!), buscarInstitucional()]);
+      return { origem, painel, institucional, publicacao: painel ? await buscarPublicacao(id!) : null };
     },
   });
 
-  // Ao sair do painel, a situação mostrada na proposta (publicado, aberturas) é lida de novo.
-  useEffect(() => () => { queryClient.invalidateQueries({ queryKey: ["painel-proprietario", id] }); }, [id, queryClient]);
+  const [painel, setPainel] = useState<Proposta | null>(null);
+  const [institucional, setInstitucional] = useState<Institucional | null>(null);
+  const [publicacao, setPublicacao] = useState<InfoPublicacao | null>(null);
+  const [gravacao, setGravacao] = useState<Gravacao>("parado");
+  const pendentes = useRef(new Map<string, { timer: number; gravar: () => Promise<void> }>());
 
-  const titulo = proposta?.gleba
-    ? [proposta.gleba.numero != null ? `Gleba ${proposta.gleba.numero}` : "", proposta.gleba.apelido ?? ""].filter(Boolean).join(" · ")
-    : "";
+  useEffect(() => {
+    if (!consulta.data) return;
+    setPainel(consulta.data.painel);
+    setInstitucional(consulta.data.institucional);
+    setPublicacao(consulta.data.publicacao);
+  }, [consulta.data]);
+
+  // Grava depois de uma pausa na digitação; uma gravação por item (painel ou institucional).
+  function agendar(chave: string, gravar: () => Promise<void>) {
+    const anterior = pendentes.current.get(chave);
+    if (anterior) window.clearTimeout(anterior.timer);
+    setGravacao("gravando");
+    const executar = async () => {
+      pendentes.current.delete(chave);
+      try {
+        await gravar();
+        if (!pendentes.current.size) setGravacao("gravado");
+      } catch (e) {
+        setGravacao("erro");
+        toast.error("A última alteração não foi gravada: " + (e as Error).message);
+      }
+    };
+    pendentes.current.set(chave, { timer: window.setTimeout(executar, ESPERA_MS), gravar: executar });
+  }
+  async function gravarJa() {
+    for (const p of [...pendentes.current.values()]) { window.clearTimeout(p.timer); await p.gravar(); }
+  }
+  // Ao sair da tela: grava o que estiver esperando e manda reler a situação mostrada na proposta.
+  useEffect(() => () => {
+    for (const p of pendentes.current.values()) { window.clearTimeout(p.timer); void p.gravar(); }
+    queryClient.invalidateQueries({ queryKey: ["painel-proprietario", id] });
+  }, [id, queryClient]);
+  useEffect(() => {
+    const avisar = (e: BeforeUnloadEvent) => { if (pendentes.current.size) e.preventDefault(); };
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, []);
+
+  const origem = consulta.data?.origem ?? null;
+  const titulo = origem ? [origem.glebaNumero !== null ? `Gleba ${origem.glebaNumero}` : "", origem.glebaApelido, origem.cidade].filter(Boolean).join(" · ") : "";
+
+  async function criar() {
+    if (!origem) return;
+    const novo = painelInicial(origem);
+    try {
+      await salvarPainel(novo);
+      setPainel(novo);
+      toast.success("Painel criado com os dados da proposta e da gleba.");
+    } catch (e) {
+      toast.error("Não foi possível criar o painel: " + (e as Error).message);
+    }
+  }
+  async function excluir() {
+    if (!id) return;
+    const pend = pendentes.current.get("painel");
+    if (pend) { window.clearTimeout(pend.timer); pendentes.current.delete("painel"); }
+    try {
+      await excluirPainel(id);
+      setPainel(null);
+      setPublicacao(null);
+      setGravacao("parado");
+      toast.success("Painel excluído. A proposta continua como estava.");
+    } catch (e) {
+      toast.error("Não foi possível excluir o painel: " + (e as Error).message);
+    }
+  }
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] flex-col gap-3">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/propostas">
-              <ArrowLeft className="mr-1 h-4 w-4" />
-              Propostas
-            </Link>
+            <Link to="/propostas"><ArrowLeft className="mr-1 h-4 w-4" />Propostas</Link>
           </Button>
           <div className="min-w-0">
-            <h1 className="flex items-center gap-2 text-xl font-bold">
-              <FileText className="h-5 w-5 text-primary" />
-              Painel do proprietário
-            </h1>
+            <h1 className="flex items-center gap-2 text-2xl font-bold"><PanelsTopLeft className="h-6 w-6 text-primary" />Painel do proprietário</h1>
             {titulo && <p className="truncate text-sm text-muted-foreground">{titulo}</p>}
           </div>
         </div>
-        {id && proposta && temPainelProprietario(proposta.tipo) && (
-          <Button variant="outline" size="sm" asChild>
-            <a href={urlDoPainel(id)} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="mr-1 h-4 w-4" />
-              Abrir em outra aba
-            </a>
-          </Button>
+        {painel && (
+          <div className="flex items-center gap-3">
+            <span className={"text-sm " + (gravacao === "erro" ? "font-semibold text-destructive" : "text-muted-foreground")} role="status">
+              {gravacao === "gravando" ? "Gravando…" : gravacao === "gravado" ? "Alterações gravadas" : gravacao === "erro" ? "Não gravou" : ""}
+            </span>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive"><Trash2 className="mr-1 h-4 w-4" />Excluir painel</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Excluir o painel desta proposta?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Apaga os parâmetros, tira a página do ar e apaga o registro de aberturas. A proposta e a gleba não mudam. Não dá para desfazer.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={excluir}>Excluir painel</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
         )}
       </div>
 
-      {isLoading ? (
-        <Skeleton className="h-full w-full" />
-      ) : error ? (
-        <p className="text-sm text-destructive">Não foi possível carregar a proposta.</p>
-      ) : !proposta ? (
+      {consulta.isLoading ? (
+        <Skeleton className="h-96 w-full" />
+      ) : consulta.isError ? (
+        <p className="text-sm text-destructive">Não foi possível carregar o painel: {(consulta.error as Error).message}</p>
+      ) : !origem ? (
         <p className="text-sm text-muted-foreground">Proposta não encontrada.</p>
-      ) : !temPainelProprietario(proposta.tipo) ? (
-        <p className="text-sm text-muted-foreground">
-          O painel do proprietário é para propostas de parceria ou mistas (permuta). Esta é uma proposta de compra.
-        </p>
+      ) : !painel || !institucional ? (
+        <CriarPainel origem={origem} criar={criar} />
       ) : (
-        <iframe
-          title="Painel do proprietário"
-          src={urlDoPainel(proposta.id)}
-          className="min-h-0 w-full flex-1 rounded-lg border bg-background"
-          allow="clipboard-write"
+        <PainelEditor
+          painel={painel}
+          onChange={(n) => { setPainel(n); agendar("painel", () => salvarPainel(n)); }}
+          institucional={institucional}
+          onChangeInstitucional={(i) => { setInstitucional(i); agendar("institucional", () => salvarInstitucional(i)); }}
+          origem={origem}
+          publicacao={publicacao}
+          publicar={async (senha) => { await gravarJa(); setPublicacao(await publicar(painel, montarPacote(painel, institucional), senha)); }}
+          tirarDoAr={async () => { await tirarDoAr(painel.id); setPublicacao(null); }}
         />
       )}
     </div>
+  );
+}
+
+/* Proposta que ainda não tem painel: mostra o que será aproveitado dela e cria. */
+function CriarPainel({ origem, criar }: { origem: OrigemPerdigueiro; criar: () => void }) {
+  const vazio = (t: string) => <span className="text-muted-foreground">{t}</span>;
+  return (
+    <Card className="max-w-2xl">
+      <CardHeader>
+        <CardTitle className="text-lg">Esta proposta ainda não tem painel</CardTitle>
+        <CardDescription>
+          O painel gera a página que o dono da área abre com link e senha: réguas de simulação, visão de mercado e fluxo de recebimentos da permuta.
+          Estes dados da proposta e da gleba já entram preenchidos:
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-muted-foreground">Gleba</dt><dd>{[origem.glebaNumero !== null ? "nº " + origem.glebaNumero : "", origem.glebaApelido].filter(Boolean).join(" · ") || vazio("sem apelido")}</dd>
+          <dt className="text-muted-foreground">Proprietário</dt><dd>{origem.proprietario || vazio("não informado na gleba")}</dd>
+          <dt className="text-muted-foreground">Cidade</dt><dd>{origem.cidade || vazio("não informada")}</dd>
+          <dt className="text-muted-foreground">Área</dt><dd>{origem.tamanhoM2 ? hectares(origem.tamanhoM2) : vazio("não informada")}</dd>
+          <dt className="text-muted-foreground">Permuta</dt><dd>{origem.percentualProposto ? origem.percentualProposto.toLocaleString("pt-BR") + "%" : vazio("sem percentual na proposta")}</dd>
+          <dt className="text-muted-foreground">Data</dt><dd>{dataBr(origem.dataProposta)}</dd>
+        </dl>
+        {temPainelProprietario(origem.tipo) ? (
+          <Button onClick={criar}><FilePlus2 className="mr-2 h-4 w-4" />Criar o painel desta proposta</Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">Esta é uma proposta de compra. O painel do proprietário é para propostas de parceria ou mistas (permuta).</p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

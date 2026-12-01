@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import CelebracaoVenda from "@/components/CelebracaoVenda";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/toaster";
@@ -19,6 +20,9 @@ import Propostas from "./pages/Propostas";
 import Configuracoes from "./pages/Configuracoes";
 import PesquisasMercado from "./pages/PesquisasMercado";
 import PainelProprietario from "./pages/PainelProprietario";
+
+// Só em desenvolvimento: o painel do proprietário com dados fictícios, sem login (não entra no build de produção).
+const PainelProprietarioDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/PainelProprietarioDemo")) : null;
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -33,6 +37,9 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            {PainelProprietarioDemo && (
+              <Route path="/dev/painel-proprietario" element={<Suspense fallback={null}><PainelProprietarioDemo /></Suspense>} />
+            )}
             
             {/* Rotas protegidas com layout */}
             <Route

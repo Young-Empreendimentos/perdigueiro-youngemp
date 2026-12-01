@@ -29,7 +29,7 @@ import { PropostaWithGleba, usePropostas } from "@/hooks/usePropostas";
 import { useAuth } from "@/contexts/AuthContext";
 import { SemPermissaoError } from "@/lib/db";
 import { usePainelProprietario } from "@/hooks/usePainelProprietario";
-import { temPainelProprietario } from "@/lib/painelProprietario";
+import { temPainelProprietario } from "@/painel-proprietario/rotas";
 import { toast } from "sonner";
 
 interface PropostaDetailsDialogProps {
