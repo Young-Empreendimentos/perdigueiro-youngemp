@@ -1,7 +1,8 @@
 import { useState, useMemo } from "react";
 import { format, startOfMonth, endOfMonth, isWithinInterval, startOfDay, endOfDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { FileText, Search, CalendarIcon } from "lucide-react";
+import { FileText, Search, CalendarIcon, Settings2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -113,6 +114,11 @@ export default function Propostas() {
         <div></div>
 
         <div className="flex items-center gap-3">
+          {isAdmin && (
+            <Button variant="outline" asChild>
+              <Link to="/propostas/painel-padrao"><Settings2 className="mr-2 h-4 w-4" />Padrão do painel</Link>
+            </Button>
+          )}
           {isAdmin && <ImportPropostasDialog />}
           <CreatePropostaDialog />
         </div>

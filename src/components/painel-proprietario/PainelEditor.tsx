@@ -1,7 +1,11 @@
 /* Painel do proprietário de uma proposta: abas de parâmetros, conferência interna, prévia e publicação.
-   Componente só de tela: recebe os dados e avisa as mudanças. Quem carrega e grava é a página (PainelProprietario). */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, ExternalLink, KeyRound, Monitor, Smartphone } from "lucide-react";
+   Componente só de tela: recebe os dados e avisa as mudanças. Quem carrega e grava é a página (PainelProprietario).
+
+   Publicar FECHA o painel: daí em diante os parâmetros não mudam (as abas ficam travadas e o banco recusa a gravação),
+   para o proprietário não ver a proposta mudar com o link no ar. Mudou a proposta? Cadastra-se outra proposta para a
+   gleba e cria-se o painel dela, copiando os parâmetros: sai com nome e código novos. Só administrador reabre. */
+import { useMemo, useState, type ReactNode } from "react";
+import { Copy, ExternalLink, Eye, KeyRound, Lock, LockOpen, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
@@ -13,15 +17,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { InfoPublicacao } from "@/painel-proprietario/dados/banco";
-import { dataBr, dataHora, hojeIso, inteiro, NOME_CENARIO, pct, reais, reaisMi } from "@/painel-proprietario/formato";
+import { codigoDaProposta, dataBr, dataHora, hojeIso, inteiro, NOME_CENARIO, pct, reais, reaisMi } from "@/painel-proprietario/formato";
 import type { OrigemPerdigueiro } from "@/painel-proprietario/origem";
 import { fluxoFinanceira, produto, referencia } from "@/painel-proprietario/proposta/calculo";
 import { margemInterna } from "@/painel-proprietario/proposta/interno";
 import { montarPacote, pendencias } from "@/painel-proprietario/proposta/pacote";
+import { molde } from "@/painel-proprietario/proposta/textos";
 import type { Ajustes, Institucional, Proposta } from "@/painel-proprietario/proposta/tipos";
-import { linkDoProprietario, novaSenha, ROTA_PREVIA } from "@/painel-proprietario/rotas";
-import { AbaCenarios, AbaDeducoes, AbaInstitucional, AbaMercado, AbaModulos, AbaNegocio, AbaProduto, type PropsAba } from "./abas";
+import { linkDoProprietario, novaSenha } from "@/painel-proprietario/rotas";
+import { AbaCenarios, AbaCustos, AbaDeducoes, AbaMercado, AbaNegocio, AbaProduto, AbaSecoes, type PropsAba } from "./abas";
 import { Bloco } from "./campos";
+import { Moldura, type EdicaoNaPrevia } from "./Moldura";
 
 const ABAS = [
   { id: "negocio", nome: "Negócio" },
@@ -29,8 +35,8 @@ const ABAS = [
   { id: "cenarios", nome: "Cenários" },
   { id: "deducoes", nome: "Deduções e prazos" },
   { id: "mercado", nome: "Mercado" },
-  { id: "modulos", nome: "Módulos" },
-  { id: "institucional", nome: "Quem somos" },
+  { id: "custos", nome: "Custos e IPCA" },
+  { id: "secoes", nome: "Seções e textos" },
   { id: "publicar", nome: "Publicar" },
   { id: "previa", nome: "Prévia" },
 ] as const;
@@ -38,56 +44,107 @@ const ABAS = [
 export interface PropsPainelEditor {
   painel: Proposta;
   onChange: (p: Proposta) => void;
+  /* O padrão da Young ("Quem somos", textos, seções ocultas). Só leitura aqui: muda na tela "Padrão do painel". */
   institucional: Institucional;
-  onChangeInstitucional: (i: Institucional) => void;
   origem: OrigemPerdigueiro | null;
   publicacao: InfoPublicacao | null;
-  /* senha nula = manter a senha atual. Devolve a situação nova da publicação. */
+  /* Quando o painel foi fechado (publicado). Nulo = aberto para edição. */
+  fechadoEm: string | null;
+  admin: boolean;
+  /* Publica e fecha; com o painel já fechado e no ar, só troca a senha. Senha nula = manter a atual. */
   publicar: (senha: string | null) => Promise<void>;
   tirarDoAr: () => Promise<void>;
+  reabrir: () => Promise<void>;
 }
 
-export function PainelEditor({ painel: p, onChange, institucional, onChangeInstitucional, origem, publicacao, publicar, tirarDoAr }: PropsPainelEditor) {
-  const set = (parte: Partial<Proposta>) => onChange({ ...p, ...parte, atualizadaEm: new Date().toISOString() });
-  const props: PropsAba = { p, set, origem };
+export function PainelEditor({ painel: p, onChange, institucional, origem, publicacao, fechadoEm, admin, publicar, tirarDoAr, reabrir }: PropsPainelEditor) {
+  const fechado = !!fechadoEm;
+  const set = (parte: Partial<Proposta>) => { if (!fechado) onChange({ ...p, ...parte, atualizadaEm: new Date().toISOString() }); };
+  const props: PropsAba = { p, set, origem, inst: institucional };
+  const [ocupado, setOcupado] = useState(false);
+  async function reabrirPainel() {
+    setOcupado(true);
+    try { await reabrir(); toast.success("Painel reaberto para edição."); } catch (e) { toast.error("Não foi possível reabrir: " + (e as Error).message); }
+    setOcupado(false);
+  }
   return (
-    <Tabs defaultValue="negocio" className="space-y-4">
-      <div className="overflow-x-auto">
-        <TabsList className="h-auto w-max">
-          {ABAS.map((a) => <TabsTrigger key={a.id} value={a.id}>{a.nome}</TabsTrigger>)}
-        </TabsList>
-      </div>
-      <TabsContent value="previa" className="mt-0"><Previa p={p} inst={institucional} /></TabsContent>
-      {ABAS.filter((a) => a.id !== "previa").map((a) => (
-        <TabsContent key={a.id} value={a.id} className="mt-0">
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="min-w-0">
-              {a.id === "negocio" && <AbaNegocio {...props} />}
-              {a.id === "produto" && <AbaProduto {...props} />}
-              {a.id === "cenarios" && <AbaCenarios {...props} />}
-              {a.id === "deducoes" && <AbaDeducoes {...props} />}
-              {a.id === "mercado" && <AbaMercado {...props} />}
-              {a.id === "modulos" && <AbaModulos {...props} />}
-              {a.id === "institucional" && <AbaInstitucional inst={institucional} onChange={onChangeInstitucional} />}
-              {a.id === "publicar" && <Publicar p={p} info={publicacao} publicar={publicar} tirarDoAr={tirarDoAr} />}
+    <div className="space-y-4">
+      {fechado && (
+        <Alert className="border-secondary/40 bg-secondary/5">
+          <Lock className="h-4 w-4" />
+          <AlertTitle>Painel fechado em {dataHora(fechadoEm)}: foi publicado para o proprietário</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              Os parâmetros não podem mais ser alterados, para o proprietário não ver a proposta mudar com o link na mão.
+              Se a proposta mudou, cadastre uma nova proposta para esta gleba em Propostas e crie o painel dela copiando os parâmetros deste:
+              ela sai com outro nome e outro código (esta é a <strong>{p.nome}</strong>, código {codigoDaProposta(p.slug)}).
+            </p>
+            {admin ? (
+              <AlertDialog>
+                <AlertDialogTrigger asChild><Button type="button" variant="outline" size="sm" disabled={ocupado}><LockOpen className="mr-1 h-4 w-4" />Reabrir para edição</Button></AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Reabrir este painel para edição?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      O link continua no ar com o conteúdo já publicado, e o nome e o código da proposta não mudam: o proprietário só vê as alterações quando o painel for publicado de novo.
+                      Use para corrigir erros; para uma proposta diferente, o certo é cadastrar outra.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={reabrirPainel}>Reabrir</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            ) : (
+              <p className="text-xs text-muted-foreground">Só um administrador do Perdigueiro pode reabrir um painel fechado.</p>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      <Tabs defaultValue="negocio" className="space-y-4">
+        <div className="overflow-x-auto">
+          <TabsList className="h-auto w-max">
+            {ABAS.map((a) => <TabsTrigger key={a.id} value={a.id}>{a.nome}</TabsTrigger>)}
+          </TabsList>
+        </div>
+        <TabsContent value="previa" className="mt-0"><Previa p={p} inst={institucional} fechado={fechado} onChange={onChange} /></TabsContent>
+        {ABAS.filter((a) => a.id !== "previa").map((a) => (
+          <TabsContent key={a.id} value={a.id} className="mt-0">
+            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+              {a.id === "publicar" ? (
+                <div className="min-w-0"><Publicar p={p} info={publicacao} fechado={fechado} publicar={publicar} tirarDoAr={tirarDoAr} /></div>
+              ) : (
+                /* Painel fechado: todos os campos da aba ficam desativados de uma vez. */
+                <fieldset disabled={fechado} className="m-0 min-w-0 border-0 p-0 disabled:opacity-80">
+                  {a.id === "negocio" && <AbaNegocio {...props} />}
+                  {a.id === "produto" && <AbaProduto {...props} />}
+                  {a.id === "cenarios" && <AbaCenarios {...props} />}
+                  {a.id === "deducoes" && <AbaDeducoes {...props} />}
+                  {a.id === "mercado" && <AbaMercado {...props} />}
+                  {a.id === "custos" && <AbaCustos {...props} />}
+                  {a.id === "secoes" && <AbaSecoes {...props} />}
+                </fieldset>
+              )}
+              <Conferencia p={p} fechado={fechado} />
             </div>
-            <Conferencia p={p} />
-          </div>
-        </TabsContent>
-      ))}
-    </Tabs>
+          </TabsContent>
+        ))}
+      </Tabs>
+    </div>
   );
 }
 
 /* Conferência interna: o que sai na referência e nos extremos das réguas. Nunca vai ao proprietário. */
-function Conferencia({ p }: { p: Proposta }) {
-  const falta = pendencias(p);
+function Conferencia({ p, fechado }: { p: Proposta; fechado: boolean }) {
+  const falta = fechado ? [] : pendencias(p);
+  // Piso: menos lotes e mais baratos por m². Teto: mais lotes e mais caros por m².
   const pontos: { nome: string; a: Ajustes }[] = [
-    { nome: "Piso", a: { aproveitamento: p.aproveitamento.min, tamanhoLote: p.tamanhoLote.max, valorLote: p.valorLote.min } },
+    { nome: "Piso", a: { aproveitamento: p.aproveitamento.min, tamanhoLote: p.tamanhoLote.max, valorM2: p.valorM2.min } },
     { nome: "Referência", a: referencia(p) },
-    { nome: "Teto", a: { aproveitamento: p.aproveitamento.max, tamanhoLote: p.tamanhoLote.min, valorLote: p.valorLote.max } },
+    { nome: "Teto", a: { aproveitamento: p.aproveitamento.max, tamanhoLote: p.tamanhoLote.min, valorM2: p.valorM2.max } },
   ];
-  const pronto = p.areaGlebaM2 > 0 && p.tamanhoLote.ref > 0 && p.tamanhoLote.min > 0 && p.valorLote.ref > 0;
+  const pronto = p.areaGlebaM2 > 0 && p.tamanhoLote.ref > 0 && p.tamanhoLote.min > 0 && p.valorM2.ref > 0;
   const linhas = pronto
     ? pontos.map(({ nome, a }) => {
         const pr = produto(p, a);
@@ -108,7 +165,7 @@ function Conferencia({ p }: { p: Proposta }) {
       </CardHeader>
       <CardContent className="space-y-3">
         {!pronto ? (
-          <p className="text-sm text-muted-foreground">Preencha área, tamanho do lote e valor para ver os números.</p>
+          <p className="text-sm text-muted-foreground">Preencha área, tamanho do lote e valor por m² para ver os números.</p>
         ) : (
           <>
             <table className="w-full text-[13px]">
@@ -118,6 +175,7 @@ function Conferencia({ p }: { p: Proposta }) {
               <tbody>
                 {linha("Lotes", (l) => inteiro(l.pr.lotes))}
                 {linha("Lotes do proprietário", (l) => inteiro(l.pr.lotesProprietario))}
+                {linha("Valor do lote", (l) => reais(l.pr.valorLote))}
                 {linha("VGV total", (l) => reaisMi(l.pr.vgv))}
                 {linha("Parte dele em lotes", (l) => reaisMi(l.pr.vgvProprietario))}
                 {linha(`Permuta financeira (${NOME_CENARIO.realista.toLowerCase()})`, (l) => reaisMi(l.fin))}
@@ -141,37 +199,80 @@ function Conferencia({ p }: { p: Proposta }) {
   );
 }
 
-function Publicar({ p, info, publicar, tirarDoAr }: { p: Proposta; info: InfoPublicacao | null; publicar: (senha: string | null) => Promise<void>; tirarDoAr: () => Promise<void> }) {
+function Confirmar({ gatilho, titulo, texto, acao, aoConfirmar }: { gatilho: ReactNode; titulo: string; texto: ReactNode; acao: string; aoConfirmar: () => void }) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>{gatilho}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
+          <AlertDialogDescription asChild><div className="space-y-2 text-sm text-muted-foreground">{texto}</div></AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction onClick={aoConfirmar}>{acao}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function Publicar({ p, info, fechado, publicar, tirarDoAr }: {
+  p: Proposta; info: InfoPublicacao | null; fechado: boolean; publicar: (senha: string | null) => Promise<void>; tirarDoAr: () => Promise<void>;
+}) {
   const [senha, setSenha] = useState<string | null>(null); // só existe na tela, logo depois de gerada
   const [ocupado, setOcupado] = useState(false);
-  const falta = pendencias(p);
+  const falta = fechado ? [] : pendencias(p);
   const link = linkDoProprietario(p.slug);
   const vencida = !!p.validade && p.validade < hojeIso();
-  const desatualizada = !!info && info.publicadaEm < p.atualizadaEm;
 
   async function executar(acao: () => Promise<void>, sucesso: string) {
     setOcupado(true);
     try { await acao(); toast.success(sucesso); } catch (e) { toast.error("Não foi possível concluir: " + (e as Error).message); }
     setOcupado(false);
   }
-  const gerar = (trocarSenha: boolean) => {
-    const nova = trocarSenha ? novaSenha() : null;
-    return executar(async () => { await publicar(nova); if (nova) setSenha(nova); }, trocarSenha ? "Publicado. Anote a senha." : "Publicação atualizada.");
+  const gerar = (senhaNova: boolean, sucesso: string) => {
+    const nova = senhaNova ? novaSenha() : null;
+    return executar(async () => { await publicar(nova); if (nova) setSenha(nova); }, sucesso);
   };
   async function copiar(texto: string, oQue: string) {
     try { await navigator.clipboard.writeText(texto); toast.success(oQue + " copiado."); } catch { toast.error("Não foi possível copiar."); }
   }
+  const avisoDeFechamento = (
+    <>
+      <p>O proprietário passa a abrir a página com o link e a senha, e <strong>o painel fica fechado</strong>: os parâmetros, as seções e os textos não poderão mais ser alterados.</p>
+      <p>Se a proposta mudar depois, cadastra-se uma nova proposta para a gleba (com outro nome e outro código). Só um administrador reabre um painel fechado.</p>
+      <p>Confira a aba "Prévia" antes de publicar.</p>
+    </>
+  );
 
   return (
     <Bloco titulo="Link e senha do proprietário" nota="O proprietário abre o link, digita a senha e vê a página. Só vai para ele o que aparece na prévia.">
-      {falta.length > 0 ? (
+      <p className="text-sm">Esta é a <strong>{p.nome}</strong>, código <span className="font-mono tracking-wider">{codigoDaProposta(p.slug)}</span>. Nome e código aparecem na capa da página.</p>
+
+      {falta.length > 0 && (
         <Alert>
-          <AlertTitle>Antes de gerar o link, falta:</AlertTitle>
+          <AlertTitle>Antes de publicar, falta:</AlertTitle>
           <AlertDescription><ul className="list-disc pl-4">{falta.map((x) => <li key={x}>{x}</li>)}</ul></AlertDescription>
         </Alert>
-      ) : !info ? (
-        <Button type="button" disabled={ocupado} onClick={() => gerar(true)}><KeyRound className="mr-2 h-4 w-4" />Gerar link e senha</Button>
-      ) : (
+      )}
+
+      {!info && !fechado && falta.length === 0 && (
+        <Confirmar
+          gatilho={<Button type="button" disabled={ocupado}><KeyRound className="mr-2 h-4 w-4" />Publicar e fechar o painel</Button>}
+          titulo="Publicar esta proposta e fechar o painel?" texto={avisoDeFechamento} acao="Publicar e fechar"
+          aoConfirmar={() => gerar(true, "Publicado. Anote a senha.")}
+        />
+      )}
+
+      {!info && fechado && (
+        <>
+          <Alert><AlertDescription>A página está fora do ar: o link não abre. O painel continua fechado, com o conteúdo como foi publicado.</AlertDescription></Alert>
+          <Button type="button" disabled={ocupado} onClick={() => gerar(true, "Página no ar de novo. Anote a senha.")}><KeyRound className="mr-2 h-4 w-4" />Pôr no ar de novo, com senha nova</Button>
+        </>
+      )}
+
+      {info && (
         <>
           <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[90px_1fr]">
             <dt className="text-muted-foreground">Link</dt>
@@ -203,23 +304,27 @@ function Publicar({ p, info, publicar, tirarDoAr }: { p: Proposta; info: InfoPub
             </dd>
           </dl>
           {senha && <Alert><AlertDescription>Anote a senha agora: ela não fica guardada e não aparece de novo depois que você sair desta tela.</AlertDescription></Alert>}
-          {desatualizada && <Alert><AlertDescription>O painel foi alterado depois da publicação. O proprietário continua vendo a versão publicada até você atualizar.</AlertDescription></Alert>}
+          {!fechado && (
+            <Alert>
+              <AlertTitle>Painel reaberto por um administrador</AlertTitle>
+              <AlertDescription>O proprietário continua vendo a versão publicada em {dataHora(info.publicadaEm)}. As alterações só chegam a ele quando o painel for publicado de novo, o que o fecha outra vez.</AlertDescription>
+            </Alert>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant={desatualizada ? "default" : "outline"} disabled={ocupado} onClick={() => gerar(false)}>Atualizar a publicação (mesma senha)</Button>
-            <Button type="button" variant="outline" disabled={ocupado} onClick={() => gerar(true)}>Trocar a senha</Button>
-            <AlertDialog>
-              <AlertDialogTrigger asChild><Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={ocupado}>Tirar do ar</Button></AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Tirar a página do ar?</AlertDialogTitle>
-                  <AlertDialogDescription>O link deixa de abrir para o proprietário. O painel e o registro de aberturas continuam aqui; para voltar ao ar será gerada uma senha nova.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => executar(async () => { await tirarDoAr(); setSenha(null); }, "Página fora do ar.")}>Tirar do ar</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            {!fechado && falta.length === 0 && (
+              <Confirmar
+                gatilho={<Button type="button" disabled={ocupado}>Publicar as alterações e fechar (mesma senha)</Button>}
+                titulo="Publicar as alterações e fechar o painel?" texto={<p>O proprietário passa a ver o conteúdo novo com o mesmo link, a mesma senha e o mesmo código. O painel fica fechado de novo.</p>}
+                acao="Publicar e fechar" aoConfirmar={() => gerar(false, "Alterações publicadas. Painel fechado.")}
+              />
+            )}
+            {fechado && <Button type="button" variant="outline" disabled={ocupado} onClick={() => gerar(true, "Senha trocada. Anote a nova.")}>Trocar a senha</Button>}
+            <Confirmar
+              gatilho={<Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={ocupado}>Tirar do ar</Button>}
+              titulo="Tirar a página do ar?"
+              texto={<p>O link deixa de abrir para o proprietário. O painel e o registro de aberturas continuam aqui; para voltar ao ar será gerada uma senha nova.</p>}
+              acao="Tirar do ar" aoConfirmar={() => executar(async () => { await tirarDoAr(); setSenha(null); }, "Página fora do ar.")}
+            />
           </div>
           <p className="text-xs text-muted-foreground">Envie o link e a senha por canais diferentes (por exemplo, o link por e-mail e a senha por telefone).</p>
         </>
@@ -228,32 +333,38 @@ function Publicar({ p, info, publicar, tirarDoAr }: { p: Proposta; info: InfoPub
   );
 }
 
-/* Prévia: a própria página do proprietário, numa moldura, recebendo o pacote por mensagem (mesma origem). */
-function Previa({ p, inst }: { p: Proposta; inst: Institucional }) {
-  const moldura = useRef<HTMLIFrameElement>(null);
-  const [celular, setCelular] = useState(true);
-  const pacote = useMemo(() => montarPacote(p, inst), [p, inst]);
-  const atual = useRef(pacote);
-  atual.current = pacote;
-  useEffect(() => {
-    const ouvir = (e: MessageEvent) => {
-      if (e.origin !== window.location.origin || e.data?.tipo !== "previa-pronta") return;
-      moldura.current?.contentWindow?.postMessage({ tipo: "pacote-previa", pacote: atual.current }, window.location.origin);
-    };
-    window.addEventListener("message", ouvir);
-    return () => window.removeEventListener("message", ouvir);
-  }, []);
+/* Prévia da proposta. No modo de edição (painel aberto), ocultar/mostrar blocos e alterar textos na própria página;
+   cada mudança entra no painel e é gravada por quem recebe onChange. No modo "como o proprietário vê", vai o pacote
+   real: sem os dados dos blocos ocultos. */
+function Previa({ p, inst, fechado, onChange }: { p: Proposta; inst: Institucional; fechado: boolean; onChange: (p: Proposta) => void }) {
+  const [editar, setEditar] = useState(!fechado);
+  const editavel = editar && !fechado;
+  const pacote = useMemo(() => montarPacote(p, inst, { completo: editavel }), [p, inst, editavel]);
+  function aoEditar(m: EdicaoNaPrevia) {
+    const parte: Partial<Proposta> = {};
+    if (m.ocultas) parte.ocultas = m.ocultas;
+    if (m.texto) {
+      const textos = { ...p.textos };
+      // Texto igual ao do padrão da Young deixa de ser uma alteração desta proposta.
+      if (!m.texto.valor || m.texto.valor === molde(inst.textos, m.texto.chave)) delete textos[m.texto.chave]; else textos[m.texto.chave] = m.texto.valor;
+      parte.textos = textos;
+    }
+    onChange({ ...p, ...parte, atualizadaEm: new Date().toISOString() });
+  }
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant={celular ? "default" : "outline"} onClick={() => setCelular(true)}><Smartphone className="mr-1 h-4 w-4" />Celular</Button>
-        <Button type="button" size="sm" variant={!celular ? "default" : "outline"} onClick={() => setCelular(false)}><Monitor className="mr-1 h-4 w-4" />Computador</Button>
-        <span className="text-sm text-muted-foreground">É exatamente o que o proprietário recebe: a página só conhece os dados liberados pelo painel.</span>
-      </div>
-      <iframe
-        ref={moldura} title="Prévia da página do proprietário" src={ROTA_PREVIA}
-        className={cn("block h-[calc(100vh-16rem)] min-h-[520px] bg-white", celular ? "mx-auto w-[390px] max-w-full rounded-3xl border-[6px] border-foreground" : "w-full rounded-lg border")}
-      />
-    </div>
+    <Moldura pacote={pacote} editavel={editavel} aoEditar={aoEditar}>
+      {!fechado && (
+        <>
+          <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+          <Button type="button" size="sm" variant={editar ? "default" : "outline"} onClick={() => setEditar(true)}><Pencil className="mr-1 h-4 w-4" />Editar na prévia</Button>
+          <Button type="button" size="sm" variant={!editar ? "default" : "outline"} onClick={() => setEditar(false)}><Eye className="mr-1 h-4 w-4" />Como o proprietário vê</Button>
+        </>
+      )}
+      <span className="text-sm text-muted-foreground">
+        {editavel
+          ? "Clique num texto para alterar; use Ocultar/Mostrar em cada bloco. Vale só para esta proposta e é gravado na hora."
+          : "É exatamente o que o proprietário recebe: a página só conhece os dados liberados pelo painel."}
+      </span>
+    </Moldura>
   );
 }

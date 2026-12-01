@@ -4,6 +4,8 @@ import { perdigueiroDb } from "@/integrations/supabase/client";
 export interface SituacaoPainel {
   /** A proposta já tem painel cadastrado? */
   existe: boolean;
+  /** Publicar fecha o painel: os parâmetros não mudam mais. Nulo = aberto para edição. */
+  fechadoEm: string | null;
   /** Está no ar (link com senha funcionando)? */
   publicadoEm: string | null;
   validade: string | null;
@@ -23,11 +25,11 @@ export function usePainelProprietario(propostaId: string | null | undefined, ati
     queryFn: async (): Promise<SituacaoPainel> => {
       const { data: painel, error } = await perdigueiroDb
         .from("proposta_painel")
-        .select("proposta_id")
+        .select("proposta_id, fechado_em")
         .eq("proposta_id", propostaId)
         .maybeSingle();
       if (error) throw error;
-      if (!painel) return { existe: false, publicadoEm: null, validade: null, aberturas: 0, ultimaAbertura: null };
+      if (!painel) return { existe: false, fechadoEm: null, publicadoEm: null, validade: null, aberturas: 0, ultimaAbertura: null };
 
       const { data: pub, error: e2 } = await perdigueiroDb
         .from("proposta_painel_publicacao")
@@ -54,6 +56,7 @@ export function usePainelProprietario(propostaId: string | null | undefined, ati
 
       return {
         existe: true,
+        fechadoEm: painel.fechado_em ?? null,
         publicadoEm: pub?.publicada_em ?? null,
         validade: pub?.validade ?? null,
         aberturas: count ?? 0,

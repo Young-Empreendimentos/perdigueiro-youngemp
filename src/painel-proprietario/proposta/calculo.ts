@@ -1,33 +1,43 @@
 /* Cálculo da proposta. A conta de vendas, financiamento e parte do proprietário é a do motor de viabilidade
-   (src/motor, copiado do sistema de Viabilidade): aqui só se montam as premissas a partir da proposta e se
+   (../motor, copiado do sistema de Viabilidade): aqui só se montam as premissas a partir da proposta e se
    organiza a saída para a página. Tudo em reais de hoje; a correção pelo IPCA é uma camada opcional por cima.
 
    Linha do tempo: mês 0 = mês da proposta. As vendas da primeira fase começam depois do licenciamento
-   (soma do cronograma); as fases seguintes, alguns meses depois. */
+   (soma do cronograma); as fases seguintes, alguns meses depois.
+
+   Preço: a régua é o valor por m² de lote. O valor do lote é tamanho × valor por m²: se o proprietário simula um
+   lote maior, o lote fica mais caro na mesma proporção (pedido de Eduardo em 01/12/2026).
+   Juros: sempre taxa efetiva (12% ao ano = 0,949% ao mês), como na carta-proposta. */
 import { calcular, mesDeIndice, indiceMes, parcelar, resolver, taxaMensal } from "../motor/motor";
 import type { Parametros, Premissas, PremissasCenario } from "../motor/tipos";
-import type { Aderencia, Ajustes, Amostra, CenarioVenda, ConversaoJuros, Etapa, Faixa, Impostos, PacoteCliente } from "./tipos";
+import type { Aderencia, Ajustes, Amostra, CenarioVenda, Deducoes, Etapa, Faixa, Impostos, PacoteCliente } from "./tipos";
 
 /* Campos que o cálculo usa: existem com o mesmo nome na Proposta e no PacoteCliente. */
 export type BaseCalculo = Pick<
   PacoteCliente,
-  "tipo" | "permutaPct" | "areaGlebaM2" | "aproveitamento" | "tamanhoLote" | "valorLote" | "fases" | "conversaoJuros" | "deducoes" | "cronograma" | "dataProposta"
+  "tipo" | "permutaPct" | "areaGlebaM2" | "aproveitamento" | "tamanhoLote" | "valorM2" | "fases" | "deducoes" | "cronograma" | "dataProposta"
 >;
 
 const PARAMETROS: Parametros = { taxaDescontoAno: 0, overheadMensal: 0, vgvDemaisEmObra: 0 };
 const soma = (v: number[]) => v.reduce((a, b) => a + b, 0);
 
-export const impostoTotal = (i: Impostos) => i.pis + i.cofins + i.csll + i.irpj + i.irpjAdicional;
-export const jurosMensal = (jurosAno: number, conv: ConversaoJuros) => (conv === "simples" ? jurosAno / 12 : taxaMensal(jurosAno));
+export const somaDosImpostos = (i: Impostos) => i.pis + i.cofins + i.csll + i.irpj + i.irpjAdicional;
+/* Imposto sobre o recebido: no RET, a alíquota única; no lucro presumido, a soma da composição. */
+export const impostoTotal = (d: Deducoes) => (d.regime === "ret" ? d.retPct : somaDosImpostos(d.impostos));
+export const NOME_REGIME = { presumido: "Lucro presumido", ret: "RET (Regime Especial de Tributação)" } as const;
+/* Para o meio de uma frase ou entre parênteses. */
+export const REGIME_CURTO = { presumido: "lucro presumido", ret: "RET" } as const;
+export const jurosMensal = (jurosAno: number) => taxaMensal(jurosAno);
 /* Etapa do cronograma que autoriza o início das obras (a de número 8 na carta-proposta). */
 export const ETAPA_OBRAS = "Alvará de Construção";
 export const mesesLicenciamento = (cronograma: Etapa[]) => soma(cronograma.map((e) => Math.max(0, Math.round(e.meses || 0))));
 export const limitar = (f: Faixa, v: number) => Math.min(f.max, Math.max(f.min, v));
 export const referencia = (p: BaseCalculo): Ajustes => ({
-  aproveitamento: p.aproveitamento.ref, tamanhoLote: p.tamanhoLote.ref, valorLote: p.valorLote.ref,
+  aproveitamento: p.aproveitamento.ref, tamanhoLote: p.tamanhoLote.ref, valorM2: p.valorM2.ref,
 });
 export const naReferencia = (p: BaseCalculo, a: Ajustes) =>
-  a.aproveitamento === p.aproveitamento.ref && a.tamanhoLote === p.tamanhoLote.ref && a.valorLote === p.valorLote.ref;
+  a.aproveitamento === p.aproveitamento.ref && a.tamanhoLote === p.tamanhoLote.ref && a.valorM2 === p.valorM2.ref;
+export const valorDoLote = (a: Ajustes) => a.tamanhoLote * a.valorM2;
 
 /* Partes da área por fase, normalizadas. Sem fase cadastrada, vale uma fase única. */
 export function partesDasFases(p: BaseCalculo) {
@@ -44,23 +54,23 @@ export function premissas(p: BaseCalculo, a: Ajustes, parte: number, modo: "fina
   return {
     produtoModo: "estimado", lotes: 0, areaVendavel: 0,
     areaTotalHa: (p.areaGlebaM2 / 10000) * parte, aproveitamento: a.aproveitamento, tamanhoLote: a.tamanhoLote,
-    precoModo: "lote", precoLote: a.valorLote, precoM2: 0,
+    precoModo: "lote", precoLote: valorDoLote(a), precoM2: 0,
     mesLancamento: mes, mesInicioObra: mes, obraMeses: 1,
     obraCustoModo: "total", obraTotal: 0, obraPorLote: 0, obraPorM2: 0, obraItens: [], obraModo: "linear", cronograma: [],
     terrenistaModo: modo, parceiroPct: p.permutaPct, terrenistaTaxaAdm: p.deducoes.taxaAdm,
     investidorPct: 0, investidorAporte: 0, investidorTaxaAdm: 0, investidorMesEntrada: 0,
     comissaoPct: p.deducoes.comissao, marketingPct: 0, marketingMeses1: 0, marketingParte1: 0, marketingMeses2: 0,
-    impostoPct: impostoTotal(p.deducoes.impostos), ret: false,
+    impostoPct: impostoTotal(p.deducoes), ret: p.deducoes.regime === "ret",
     taxaEstoqueMes: 0, taxaEstoqueInicio: "fim_obra", custoFixoModo: "manual", custoFixoMensal: 0,
     cenarios: {},
   };
 }
 
-export function cenarioDoMotor(c: CenarioVenda, conv: ConversaoJuros): PremissasCenario {
+export function cenarioDoMotor(c: CenarioVenda): PremissasCenario {
   return {
     lancPct: c.lancPct, lancMeses: 1, modoRitmo: c.modoRitmo, vendasMes: c.vendasMes, prazoMeses: c.prazoMeses, vendasManuais: [],
     vistaPct: c.vistaPct,
-    fluxos: c.financiamentos.slice(0, 3).map((f) => ({ pct: f.pct, entrada: f.entrada, parcelas: f.parcelas, jurosMes: jurosMensal(f.jurosAno, conv) })),
+    fluxos: c.financiamentos.slice(0, 3).map((f) => ({ pct: f.pct, entrada: f.entrada, parcelas: f.parcelas, jurosMes: jurosMensal(f.jurosAno) })),
   };
 }
 
@@ -69,8 +79,9 @@ export interface Produto {
   lotes: number;
   lotesProprietario: number;  // arredondado, por fase
   valorM2: number;
-  vgv: number;                // todos os lotes × valor médio
-  vgvProprietario: number;    // lotes do proprietário × valor médio
+  valorLote: number;          // tamanho × valor por m²
+  vgv: number;                // todos os lotes × valor do lote
+  vgvProprietario: number;    // lotes do proprietário × valor do lote
   porHectare: number;         // vgvProprietario ÷ hectares da gleba
   fases: { nome: string; lotes: number; lotesProprietario: number; defasagem: number }[];
 }
@@ -84,13 +95,15 @@ export function produto(p: BaseCalculo, a: Ajustes): Produto {
   const lotes = soma(fases.map((f) => f.lotes));
   const lotesProprietario = soma(fases.map((f) => f.lotesProprietario));
   const ha = p.areaGlebaM2 / 10000;
+  const valorLote = valorDoLote(a);
   return {
     areaVendavel: p.areaGlebaM2 * a.aproveitamento,
     lotes, lotesProprietario,
-    valorM2: a.tamanhoLote > 0 ? a.valorLote / a.tamanhoLote : 0,
-    vgv: lotes * a.valorLote,
-    vgvProprietario: lotesProprietario * a.valorLote,
-    porHectare: ha > 0 ? (lotesProprietario * a.valorLote) / ha : 0,
+    valorM2: a.valorM2,
+    valorLote,
+    vgv: lotes * valorLote,
+    vgvProprietario: lotesProprietario * valorLote,
+    porHectare: ha > 0 ? (lotesProprietario * valorLote) / ha : 0,
     fases,
   };
 }
@@ -116,10 +129,10 @@ export interface FluxoFinanceira {
 export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): FluxoFinanceira {
   const lic = mesesLicenciamento(p.cronograma);
   const base = indiceMes(p.dataProposta.slice(0, 7));
-  const cen = cenarioDoMotor(c, p.conversaoJuros);
+  const cen = cenarioDoMotor(c);
   const mensal: number[] = [], lotesMes: number[] = [];
   let bruto = 0, imposto = 0, comissao = 0, taxaAdm = 0;
-  const imp = impostoTotal(p.deducoes.impostos);
+  const imp = impostoTotal(p.deducoes);
   for (const f of partesDasFases(p)) {
     const ini = lic + f.defasagem;
     const r = calcular(premissas(p, a, f.parte, "financeira", mesDeIndice(base + ini)), cen, PARAMETROS);
@@ -203,9 +216,9 @@ export interface ResultadoAderencia { financiado: number; parcela: number; renda
 
 /* Parcela do financiamento → renda familiar mínima → classes que alcançam o lote.
    Classe "inteira": a renda de referência da classe cobre a renda mínima. A classe logo abaixo entra em parte. */
-export function aderencia(valorLote: number, par: Aderencia, conv: ConversaoJuros = "efetiva"): ResultadoAderencia {
+export function aderencia(valorLote: number, par: Aderencia): ResultadoAderencia {
   const financiado = valorLote * (1 - par.entradaPct);
-  const parcela = parcelar(financiado, 0, par.prazoMeses, jurosMensal(par.jurosAno, conv)).pm;
+  const parcela = parcelar(financiado, 0, par.prazoMeses, jurosMensal(par.jurosAno)).pm;
   const rendaMinima = par.comprometimento > 0 ? parcela / par.comprometimento : 0;
   const ordem = [...par.classes].sort((x, y) => y.rendaRef - x.rendaRef);
   const inteiras = ordem.filter((c) => c.rendaRef >= rendaMinima);
@@ -213,7 +226,7 @@ export function aderencia(valorLote: number, par: Aderencia, conv: ConversaoJuro
   return { financiado, parcela, rendaMinima, classes: inteiras.map((c) => c.nome), classeParcial: parcial ? parcial.nome : null };
 }
 
-/* ── Módulo opcional de custos de obra ───────────────────────────────────────────────────────────────── */
+/* ── Bloco opcional de custos de obra ────────────────────────────────────────────────────────────────── */
 
 export function custosDeObra(c: NonNullable<PacoteCliente["custos"]>, pr: Produto) {
   const infraestrutura = c.porM2 !== null ? c.porM2 * pr.areaVendavel : (c.porLote ?? 0) * pr.lotes;

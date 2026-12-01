@@ -18,4 +18,5 @@ export interface Contexto {
   redefinir: () => void;
   ipca: boolean;
   setIpca: (v: boolean) => void;
+  ve: (bloco: string) => boolean;     // o bloco está visível para o proprietário? (na prévia com edição, sempre)
 }

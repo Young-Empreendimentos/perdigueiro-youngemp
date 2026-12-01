@@ -3,9 +3,9 @@ import { hectares, inteiro, lotes, m2, pct, reais, reaisCurto } from "../../form
 import { custosDeObra } from "../../proposta/calculo";
 import type { SituacaoRegularizacao } from "../../proposta/tipos";
 import type { Contexto } from "../contexto";
-import { Aviso, Numero, Regua, Secao } from "../pecas";
+import { Bloco, T } from "../edicao";
+import { Numero, Regua, Secao } from "../pecas";
 
-const TIPO = { loteamento: "loteamento residencial", condominio: "condomínio fechado de lotes" } as const;
 const SITUACAO: Record<SituacaoRegularizacao, { nome: string; classe: string }> = {
   necessaria: { nome: "Necessária", classe: "fazer" },
   nao_necessaria: { nome: "Não é necessária", classe: "ok" },
@@ -15,48 +15,48 @@ const SITUACAO: Record<SituacaoRegularizacao, { nome: string; classe: string }> 
 export function PropostaExecutiva({ c }: { c: Contexto }) {
   const { p, a, pr, prRef } = c;
   const custos = p.custos ? custosDeObra(p.custos, pr) : null;
+  const comReguas = c.ve("proposta.simulador");
+  const saida = (
+    <div className="simulador-saida" aria-live="polite">
+      {c.reguasMexidas && <span className="etiqueta-sim">Simulação</span>}
+      <Numero rotulo="Total de lotes" valor={inteiro(pr.lotes)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotes)}` : `${m2(pr.areaVendavel)} de área em lotes`} />
+      <Numero rotulo="Lotes do proprietário" valor={inteiro(pr.lotesProprietario)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotesProprietario)}` : `${pct(p.permutaPct)} dos lotes, arredondado`} />
+      <Numero destaque rotulo="Valor estimado da sua parte" valor={reaisCurto(pr.vgvProprietario)} nota={c.reguasMexidas ? `referência Young: ${reaisCurto(prRef.vgvProprietario)}` : `${lotes(pr.lotesProprietario)} × ${reais(pr.valorLote)}`} />
+      <Numero rotulo="Valor médio do lote" valor={reais(pr.valorLote)} nota={`${m2(a.tamanhoLote)} × ${reais(a.valorM2)} por m²`} />
+      <Numero rotulo="Valor estimado por hectare" valor={reais(pr.porHectare)} />
+    </div>
+  );
   return (
-    <Secao
-      id="proposta" numero="02" titulo="A proposta"
-      resumo={`Desenvolver um ${TIPO[p.tipo]} na sua área, com pagamento por permuta: ${pct(p.permutaPct)} do empreendimento para o proprietário.`}
-    >
-      <div className="fatos">
+    <Secao id="proposta" numero="02">
+      <Bloco id="proposta.fatos" className="fatos">
         <div><span>Área da gleba</span><strong>{hectares(p.areaGlebaM2)}</strong><em>{m2(p.areaGlebaM2)}</em></div>
         <div><span>Participação em permuta</span><strong>{pct(p.permutaPct)}</strong><em>sobre as vendas dos lotes</em></div>
         <div><span>Empreendimento</span><strong>{p.tipo === "loteamento" ? "Loteamento" : "Condomínio"}</strong><em>{p.fases.length > 1 ? `em ${p.fases.length} fases` : "em fase única"}</em></div>
-      </div>
+      </Bloco>
 
-      <div className="simulador">
-        <div className="simulador-reguas">
-          <h3>Simule o projeto</h3>
-          <p className="suave">As réguas começam nos valores estudados pela Young e vão até os limites que consideramos viáveis para a área.</p>
+      <div className={"simulador" + (comReguas ? "" : " sem-reguas")}>
+        <Bloco id="proposta.simulador" className="simulador-reguas">
+          <T k="proposta.simulador.titulo" como="h3" />
+          <T k="proposta.simulador.texto" como="p" className="suave" />
           <Regua
             rotulo="Aproveitamento da área" valor={a.aproveitamento} faixa={p.aproveitamento} passo={0.005} formato={(v) => pct(v)}
-            onChange={(v) => c.mudar({ aproveitamento: v })} ajuda="Parte da gleba que vira lote. O restante são ruas, áreas verdes e áreas institucionais."
+            onChange={(v) => c.mudar({ aproveitamento: v })} ajuda={<T k="proposta.simulador.aproveitamento" />}
           />
           <Regua rotulo="Tamanho médio do lote" valor={a.tamanhoLote} faixa={p.tamanhoLote} passo={5} formato={m2} onChange={(v) => c.mudar({ tamanhoLote: v })} />
-          <Regua rotulo="Valor médio de venda do lote" valor={a.valorLote} faixa={p.valorLote} passo={1000} formato={reais} onChange={(v) => c.mudar({ valorLote: v })} />
+          <Regua
+            rotulo="Valor do m² de lote" valor={a.valorM2} faixa={p.valorM2} passo={5} formato={(v) => reais(v) + "/m²"} formatoPe={reais}
+            onChange={(v) => c.mudar({ valorM2: v })} ajuda={<T k="proposta.simulador.valor" />}
+          />
           <button type="button" className="botao-contorno" onClick={c.redefinir} disabled={!c.simulando}>
             <RotateCcw size={16} aria-hidden="true" /> Redefinir para o padrão
           </button>
-        </div>
-
-        <div className="simulador-saida" aria-live="polite">
-          {c.reguasMexidas && <span className="etiqueta-sim">Simulação</span>}
-          <Numero rotulo="Total de lotes" valor={inteiro(pr.lotes)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotes)}` : `${m2(pr.areaVendavel)} de área em lotes`} />
-          <Numero rotulo="Lotes do proprietário" valor={inteiro(pr.lotesProprietario)} nota={c.reguasMexidas ? `referência Young: ${inteiro(prRef.lotesProprietario)}` : `${pct(p.permutaPct)} dos lotes, arredondado`} />
-          <Numero destaque rotulo="Valor estimado da sua parte" valor={reaisCurto(pr.vgvProprietario)} nota={c.reguasMexidas ? `referência Young: ${reaisCurto(prRef.vgvProprietario)}` : `${lotes(pr.lotesProprietario)} × ${reais(a.valorLote)}`} />
-          <Numero rotulo="Valor estimado por hectare" valor={reais(pr.porHectare)} nota={`${reais(pr.valorM2)} por m² de lote`} />
-        </div>
+        </Bloco>
+        {saida}
       </div>
-      {c.reguasMexidas ? (
-        <Aviso tom="simulacao">Você está vendo uma simulação. A proposta da Young é a dos valores de referência; use "Redefinir para o padrão" para voltar a eles.</Aviso>
-      ) : (
-        <Aviso>Valores em reais de hoje, com os lotes a preço à vista. São estimativas: o número de lotes e os preços dependem do projeto urbanístico e do mercado no lançamento.</Aviso>
-      )}
+      <T k={c.reguasMexidas ? "proposta.aviso.simulacao" : "proposta.aviso"} como="p" className={"aviso " + (c.reguasMexidas ? "simulacao" : "neutro")} />
 
       {pr.fases.length > 1 && (
-        <div className="bloco">
+        <Bloco id="proposta.fases" className="bloco">
           <h3>Fases</h3>
           <div className="tabela-rolavel">
             <table>
@@ -68,13 +68,13 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
               </tbody>
             </table>
           </div>
-        </div>
+        </Bloco>
       )}
 
       {p.regularizacoes.length > 0 && (
-        <div className="bloco">
-          <h3>Regularizações da área</h3>
-          <p className="suave">O que precisa estar em ordem na matrícula para o empreendimento avançar. A Young acompanha cada item com a família e seus assessores.</p>
+        <Bloco id="proposta.regularizacoes" className="bloco">
+          <T k="proposta.regularizacoes.titulo" como="h3" />
+          <T k="proposta.regularizacoes.texto" como="p" className="suave" />
           <ul className="checklist">
             {p.regularizacoes.map((r) => {
               const s = SITUACAO[r.situacao];
@@ -91,14 +91,15 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
               );
             })}
           </ul>
-        </div>
+        </Bloco>
       )}
 
       {p.custos && custos && (
-        <div className="bloco">
-          <h3>Custos estimados de obra</h3>
+        <Bloco id="proposta.custos" className="bloco">
+          <T k="proposta.custos.titulo" como="h3" />
           <p className="suave">
-            Estimativa do investimento em infraestrutura, por conta da Young{p.custos.cidadeReferencia ? `, com base em orçamento recente para ${p.custos.cidadeReferencia}` : ""}.
+            <T k="proposta.custos.texto" />
+            {p.custos.cidadeReferencia ? ` Base: orçamento recente para ${p.custos.cidadeReferencia}.` : ""}
             {p.tipo === "condominio" ? " Em condomínio entram também portaria, cercamento e equipamentos comuns." : ""}
           </p>
           <div className="tabela-rolavel">
@@ -114,7 +115,7 @@ export function PropostaExecutiva({ c }: { c: Contexto }) {
             </table>
           </div>
           {custos.obrasEspeciais > 0 && p.custos.notaObrasEspeciais && <p className="rodape-tabela">¹ {p.custos.notaObrasEspeciais}</p>}
-        </div>
+        </Bloco>
       )}
     </Secao>
   );

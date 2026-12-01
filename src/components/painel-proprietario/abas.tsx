@@ -1,27 +1,35 @@
 /* Abas do painel do proprietário: o cadastro dos parâmetros que geram a página enviada ao dono da gleba. */
 import { useState } from "react";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { carregarAmostras, listarPesquisas, type PesquisaResumo } from "@/painel-proprietario/dados/banco";
-import { decimal, hectares, inteiro, meses, NOME_CENARIO, pct, pct2, reais, reaisCurto } from "@/painel-proprietario/formato";
+import { codigoDaProposta, decimal, hectares, inteiro, meses, NOME_CENARIO, pct, pct2, reais, reaisCurto } from "@/painel-proprietario/formato";
 import { camposDoPerdigueiro, type OrigemPerdigueiro } from "@/painel-proprietario/origem";
-import { fluxoFinanceira, impostoTotal, mesesLicenciamento, produto, referencia, ritmo } from "@/painel-proprietario/proposta/calculo";
-import { CRONOGRAMA_PADRAO, INSTITUCIONAL_PADRAO } from "@/painel-proprietario/proposta/padrao";
-import type { Amostra, Cenario, CenarioVenda, Institucional, Proposta, SituacaoRegularizacao } from "@/painel-proprietario/proposta/tipos";
+import { BLOCOS, SECOES } from "@/painel-proprietario/proposta/blocos";
+import { fluxoFinanceira, impostoTotal, mesesLicenciamento, produto, REGIME_CURTO, referencia, ritmo, somaDosImpostos } from "@/painel-proprietario/proposta/calculo";
+import { CRONOGRAMA_PADRAO } from "@/painel-proprietario/proposta/padrao";
+import { molde, TEXTOS } from "@/painel-proprietario/proposta/textos";
+import type { Amostra, Cenario, CenarioVenda, Institucional, Proposta, RegimeTributario, SituacaoRegularizacao } from "@/painel-proprietario/proposta/tipos";
 import { Bloco, Campo, CampoFaixa, Grade, Marcar, Num, Selecao, Texto } from "./campos";
 
-export interface PropsAba { p: Proposta; set: (parte: Partial<Proposta>) => void; origem: OrigemPerdigueiro | null }
+export interface PropsAba { p: Proposta; set: (parte: Partial<Proposta>) => void; origem: OrigemPerdigueiro | null; inst: Institucional }
+
+/* Liga e desliga um bloco da página do proprietário (a lista de ocultos da proposta). */
+function Visivel({ p, set, id, children }: { p: Proposta; set: PropsAba["set"]; id: string; children: string }) {
+  const oculto = p.ocultas.includes(id);
+  return <Marcar marcado={!oculto} onChange={(v) => set({ ocultas: v ? p.ocultas.filter((x) => x !== id) : [...p.ocultas, id] })}>{children}</Marcar>;
+}
 const CENARIOS: Cenario[] = ["pessimista", "realista", "otimista"];
 
-const Excluir = ({ rotulo, onClick, disabled }: { rotulo: string; onClick: () => void; disabled?: boolean }) => (
+export const Excluir = ({ rotulo, onClick, disabled }: { rotulo: string; onClick: () => void; disabled?: boolean }) => (
   <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive" aria-label={rotulo} title={rotulo} disabled={disabled} onClick={onClick}>
     <Trash2 className="h-4 w-4" />
   </Button>
 );
-const Incluir = ({ children, onClick, disabled }: { children: string; onClick: () => void; disabled?: boolean }) => (
+export const Incluir = ({ children, onClick, disabled }: { children: string; onClick: () => void; disabled?: boolean }) => (
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick}><Plus className="mr-1 h-4 w-4" />{children}</Button>
 );
 
@@ -45,6 +53,14 @@ export function AbaNegocio({ p, set, origem }: PropsAba) {
           </p>
         </Bloco>
       )}
+      <Bloco titulo="Identificação da proposta" nota="Aparecem na capa da página e no resumo em PDF. É por eles que o proprietário distingue esta proposta de outra que já tenha recebido.">
+        <Grade>
+          <Campo rotulo="Nome da proposta" className="sm:col-span-2"><Texto valor={p.nome} onChange={(v) => set({ nome: v })} placeholder="Proposta de dezembro de 2026" /></Campo>
+          <Campo rotulo="Código" ajuda="Gerado pelo sistema; é o mesmo do link.">
+            <p className="flex h-10 items-center rounded-md border bg-muted px-3 font-mono text-sm tracking-wider">{codigoDaProposta(p.slug)}</p>
+          </Campo>
+        </Grade>
+      </Bloco>
       <Bloco titulo="Proprietário e área" nota="Como aparecem na página do proprietário.">
         <Grade>
           <Campo rotulo="Proprietário" ajuda="Como aparece na capa: pessoa, família ou empresa." className="sm:col-span-2 xl:col-span-3"><Texto valor={p.proprietario} onChange={(v) => set({ proprietario: v })} /></Campo>
@@ -65,7 +81,13 @@ export function AbaNegocio({ p, set, origem }: PropsAba) {
         <Grade>
           <Campo rotulo="Data da proposta" ajuda="Mês 0 do cronograma e do fluxo."><Input type="date" value={p.dataProposta} onChange={(e) => set({ dataProposta: e.target.value })} /></Campo>
           <Campo rotulo="Válida até" ajuda="Depois dessa data o link deixa de abrir."><Input type="date" value={p.validade} onChange={(e) => set({ validade: e.target.value })} /></Campo>
-          <Campo rotulo="Quem assina"><Texto valor={p.responsavel.nome} onChange={(v) => set({ responsavel: { ...p.responsavel, nome: v } })} /></Campo>
+          <Campo rotulo="Quem assina" ajuda={origem?.responsavel
+            ? (origem.responsavel.trim() === p.responsavel.nome.trim()
+              ? "Quem cadastrou a proposta no Perdigueiro."
+              : <>Quem cadastrou a proposta: {origem.responsavel}. <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => set({ responsavel: { ...p.responsavel, nome: origem.responsavel.trim() } })}>Usar</button></>)
+            : "Começa com quem cadastrou a proposta no Perdigueiro."}>
+            <Texto valor={p.responsavel.nome} onChange={(v) => set({ responsavel: { ...p.responsavel, nome: v } })} />
+          </Campo>
           <Campo rotulo="Cargo ou empresa"><Texto valor={p.responsavel.cargo} onChange={(v) => set({ responsavel: { ...p.responsavel, cargo: v } })} /></Campo>
           <Campo rotulo="Contato" ajuda="Telefone ou e-mail que o proprietário vê." className="sm:col-span-2"><Texto valor={p.responsavel.contato} onChange={(v) => set({ responsavel: { ...p.responsavel, contato: v } })} /></Campo>
         </Grade>
@@ -105,8 +127,12 @@ export function AbaProduto({ p, set }: PropsAba) {
       <Bloco titulo="Réguas do proprietário" nota="O proprietário simula entre o mínimo e o máximo. A referência é a proposta da Young e é o que sai no PDF.">
         <CampoFaixa rotulo="Aproveitamento da área (parte da gleba que vira lote)" unidade="pct" faixa={p.aproveitamento} onChange={(f) => set({ aproveitamento: f })} />
         <CampoFaixa rotulo="Tamanho médio do lote" unidade="m2" faixa={p.tamanhoLote} onChange={(f) => set({ tamanhoLote: f })} />
-        <CampoFaixa rotulo="Valor médio de venda do lote, à vista" unidade="reais" faixa={p.valorLote} onChange={(f) => set({ valorLote: f })} />
-        <p className="text-sm text-muted-foreground">Na referência: {inteiro(pr.lotes)} lotes, {inteiro(pr.lotesProprietario)} do proprietário, {reais(pr.valorM2)} por m² de lote.</p>
+        <CampoFaixa rotulo="Valor de venda por m² de lote, à vista" unidade="reais" faixa={p.valorM2} onChange={(f) => set({ valorM2: f })}
+          ajuda="O valor do lote é o tamanho vezes o valor por m²: se o proprietário aumentar o lote, o preço sobe junto." />
+        <p className="text-sm text-muted-foreground">
+          Na referência: {inteiro(pr.lotes)} lotes, {inteiro(pr.lotesProprietario)} do proprietário, lote de {reais(pr.valorLote)}.
+          {p.tamanhoLote.min > 0 && p.valorM2.min > 0 && ` Nos extremos das réguas, o lote vai de ${reais(p.tamanhoLote.min * p.valorM2.min)} a ${reais(p.tamanhoLote.max * p.valorM2.max)}.`}
+        </p>
       </Bloco>
       <Bloco
         titulo="Fases" nota="O comum é fase única. Com mais de uma, cada fase recebe uma parte da área e começa a vender alguns meses depois da primeira."
@@ -171,7 +197,7 @@ export function AbaCenarios({ p, set }: PropsAba) {
                       <label className="space-y-1"><span className="text-xs text-muted-foreground">Parte</span><Num valor={x.pct} unidade="pct" onChange={(v) => mf({ pct: v })} /></label>
                       <label className="space-y-1"><span className="text-xs text-muted-foreground">Entrada</span><Num valor={x.entrada} unidade="pct" onChange={(v) => mf({ entrada: v })} /></label>
                       <label className="space-y-1"><span className="text-xs text-muted-foreground">Parcelas</span><Num valor={x.parcelas} unidade="int" onChange={(v) => mf({ parcelas: v })} /></label>
-                      <label className="space-y-1"><span className="text-xs text-muted-foreground">Juros a.a.</span><Num valor={x.jurosAno} unidade="pct" onChange={(v) => mf({ jurosAno: v })} /></label>
+                      <label className="space-y-1"><span className="text-xs text-muted-foreground" title="Taxa efetiva ao ano: 12% ao ano = 0,949% ao mês na tabela Price.">Juros a.a. (efetiva)</span><Num valor={x.jurosAno} unidade="pct" onChange={(v) => mf({ jurosAno: v })} /></label>
                       <div className="absolute right-0 top-0"><Excluir rotulo="Excluir financiamento" onClick={() => mudar(k, { financiamentos: c.financiamentos.filter((_, j) => j !== i) })} /></div>
                     </div>
                   );
@@ -184,12 +210,6 @@ export function AbaCenarios({ p, set }: PropsAba) {
             );
           })}
         </div>
-      </Bloco>
-      <Bloco titulo="Juros dos financiamentos" nota="Como a taxa ao ano vira taxa ao mês na tabela Price. A carta-proposta calcula a parcela com taxa efetiva; a planilha de cenários usa a taxa dividida por 12.">
-        <Campo rotulo="Conversão da taxa anual" className="max-w-md">
-          <Selecao valor={p.conversaoJuros} onChange={(v) => set({ conversaoJuros: v })}
-            opcoes={[{ id: "efetiva", nome: "Efetiva: 12% ao ano = 0,949% ao mês" }, { id: "simples", nome: "Dividida por 12: 12% ao ano = 1% ao mês" }]} />
-        </Campo>
       </Bloco>
     </div>
   );
@@ -206,14 +226,28 @@ export function AbaDeducoes({ p, set }: PropsAba) {
           <Campo rotulo="Taxa de administração"><Num valor={p.deducoes.taxaAdm} unidade="pct" onChange={(v) => set({ deducoes: { ...p.deducoes, taxaAdm: v } })} /></Campo>
           <Campo rotulo="Comissão de venda" ajuda="Sobre o valor do lote, no mês da venda."><Num valor={p.deducoes.comissao} unidade="pct" onChange={(v) => set({ deducoes: { ...p.deducoes, comissao: v } })} /></Campo>
         </Grade>
-        <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
-          <Campo rotulo="PIS"><Num valor={i.pis} unidade="pct" onChange={(v) => imp({ pis: v })} /></Campo>
-          <Campo rotulo="COFINS"><Num valor={i.cofins} unidade="pct" onChange={(v) => imp({ cofins: v })} /></Campo>
-          <Campo rotulo="CSLL"><Num valor={i.csll} unidade="pct" onChange={(v) => imp({ csll: v })} /></Campo>
-          <Campo rotulo="IRPJ"><Num valor={i.irpj} unidade="pct" onChange={(v) => imp({ irpj: v })} /></Campo>
-          <Campo rotulo="Adicional de IRPJ"><Num valor={i.irpjAdicional} unidade="pct" onChange={(v) => imp({ irpjAdicional: v })} /></Campo>
-        </div>
-        <p className="text-sm text-muted-foreground">Impostos somados: {pct2(impostoTotal(i))} do recebido.</p>
+        <Grade>
+          <Campo rotulo="Regime tributário" ajuda="O proprietário vê o regime escolhido e a alíquota.">
+            <Selecao<RegimeTributario> valor={p.deducoes.regime} onChange={(v) => set({ deducoes: { ...p.deducoes, regime: v } })}
+              opcoes={[{ id: "presumido", nome: "Lucro presumido" }, { id: "ret", nome: "RET (Regime Especial de Tributação)" }]} />
+          </Campo>
+          {p.deducoes.regime === "ret" && (
+            <Campo rotulo="Alíquota do RET" ajuda="Alíquota única sobre o recebido. Padrão: 4%."><Num valor={p.deducoes.retPct} unidade="pct" onChange={(v) => set({ deducoes: { ...p.deducoes, retPct: v } })} /></Campo>
+          )}
+        </Grade>
+        {p.deducoes.regime === "presumido" && (
+          <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
+            <Campo rotulo="PIS"><Num valor={i.pis} unidade="pct" onChange={(v) => imp({ pis: v })} /></Campo>
+            <Campo rotulo="COFINS"><Num valor={i.cofins} unidade="pct" onChange={(v) => imp({ cofins: v })} /></Campo>
+            <Campo rotulo="CSLL"><Num valor={i.csll} unidade="pct" onChange={(v) => imp({ csll: v })} /></Campo>
+            <Campo rotulo="IRPJ"><Num valor={i.irpj} unidade="pct" onChange={(v) => imp({ irpj: v })} /></Campo>
+            <Campo rotulo="Adicional de IRPJ"><Num valor={i.irpjAdicional} unidade="pct" onChange={(v) => imp({ irpjAdicional: v })} /></Campo>
+          </div>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Impostos descontados do repasse: {pct2(impostoTotal(p.deducoes))} do recebido ({REGIME_CURTO[p.deducoes.regime]}).
+          {p.deducoes.regime === "ret" && ` No lucro presumido seriam ${pct2(somaDosImpostos(i))}.`}
+        </p>
       </Bloco>
       <Bloco
         titulo="Cronograma de licenciamento" nota={`Soma: ${meses(lic)}. As vendas da primeira fase começam depois da última etapa.`}
@@ -270,7 +304,11 @@ export function AbaMercado({ p, set, origem }: PropsAba) {
   return (
     <div className="space-y-4">
       <Bloco titulo="Pesquisa de mercado" nota="Vem das pesquisas de mercado do Perdigueiro e pode ser ajustada aqui: o nome que o proprietário vê e as amostras que entram. Alterar aqui não muda a pesquisa original.">
-        <Marcar marcado={p.modulos.mercado} onChange={(v) => set({ modulos: { ...p.modulos, mercado: v } })}>Mostrar mapa e termômetro de preço ao proprietário</Marcar>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Visivel p={p} set={set} id="mercado">Mostrar a seção de mercado</Visivel>
+          <Visivel p={p} set={set} id="mercado.mapa">Mapa das referências</Visivel>
+          <Visivel p={p} set={set} id="mercado.termometro">Termômetro de preço</Visivel>
+        </div>
         <Grade>
           <Campo rotulo="Nome da pesquisa" ajuda="Como aparece na página."><Texto valor={p.pesquisa.nome} onChange={(v) => set({ pesquisa: { ...p.pesquisa, nome: v } })} /></Campo>
           <Campo rotulo="Data da pesquisa"><Input type="date" value={p.pesquisa.data} onChange={(e) => set({ pesquisa: { ...p.pesquisa, data: e.target.value } })} /></Campo>
@@ -320,6 +358,7 @@ export function AbaMercado({ p, set, origem }: PropsAba) {
         )}
       </Bloco>
       <Bloco titulo="Calculadora de aderência" nota="Parcela do lote → renda familiar mínima → classes que alcançam. Padrão: seção 5 da carta-proposta.">
+        <Visivel p={p} set={set} id="mercado.aderencia">Mostrar "Quem consegue comprar" ao proprietário</Visivel>
         <Grade>
           <Campo rotulo="Entrada"><Num valor={a.entradaPct} unidade="pct" onChange={(v) => set({ aderencia: { ...a, entradaPct: v } })} /></Campo>
           <Campo rotulo="Prazo, em meses"><Num valor={a.prazoMeses} unidade="int" onChange={(v) => set({ aderencia: { ...a, prazoMeses: v } })} /></Campo>
@@ -346,18 +385,20 @@ export function AbaMercado({ p, set, origem }: PropsAba) {
   );
 }
 
-export function AbaModulos({ p, set }: PropsAba) {
+export function AbaCustos({ p, set }: PropsAba) {
+  const comCustos = !p.ocultas.includes("proposta.custos");
+  const comIpca = !p.ocultas.includes("fluxo.ipca");
   return (
     <div className="space-y-4">
-      <Bloco titulo="Custo base de implantação" nota="Dado interno: alimenta a conferência de margem ao lado. Só chega ao proprietário se o módulo de custos de obra estiver ligado.">
+      <Bloco titulo="Custo base de implantação" nota="Dado interno: alimenta a conferência de margem ao lado. Só chega ao proprietário se o bloco de custos de obra estiver visível.">
         <Grade>
           <Campo rotulo="Loteamento, por m² de lote" ajuda="Aplicado sobre a área vendável."><Num valor={p.custoBase.loteamentoPorM2} unidade="reais" onChange={(v) => set({ custoBase: { ...p.custoBase, loteamentoPorM2: v } })} /></Campo>
           <Campo rotulo="Condomínio, por lote"><Num valor={p.custoBase.condominioPorLote} unidade="reais" onChange={(v) => set({ custoBase: { ...p.custoBase, condominioPorLote: v } })} /></Campo>
         </Grade>
       </Bloco>
-      <Bloco titulo="Módulo opcional: custos de obra" nota="Como a seção 4 da carta. Desligado por padrão; ligar só quando o proprietário pedir.">
-        <Marcar marcado={p.modulos.custos} onChange={(v) => set({ modulos: { ...p.modulos, custos: v } })}>Mostrar a estimativa de custos de obra ao proprietário</Marcar>
-        {p.modulos.custos && (
+      <Bloco titulo="Custos de obra" nota="Como a seção 4 da carta. Oculto por padrão; mostrar só quando o proprietário pedir.">
+        <Visivel p={p} set={set} id="proposta.custos">Mostrar a estimativa de custos de obra ao proprietário</Visivel>
+        {comCustos && (
           <Grade>
             <Campo rotulo="Cidade de referência do orçamento"><Texto valor={p.custos.cidadeReferencia} onChange={(v) => set({ custos: { ...p.custos, cidadeReferencia: v } })} /></Campo>
             <Campo rotulo="Obras especiais" ajuda="Somado à infraestrutura calculada pelo custo base."><Num valor={p.custos.obrasEspeciais} unidade="reais" onChange={(v) => set({ custos: { ...p.custos, obrasEspeciais: v } })} /></Campo>
@@ -365,83 +406,69 @@ export function AbaModulos({ p, set }: PropsAba) {
           </Grade>
         )}
       </Bloco>
-      <Bloco titulo="Correção pelo IPCA" nota="A página mostra reais de hoje por padrão. Com a opção ligada, o proprietário pode ver os repasses corrigidos por uma estimativa de inflação.">
-        <Marcar marcado={p.modulos.ipca} onChange={(v) => set({ modulos: { ...p.modulos, ipca: v } })}>Oferecer a opção de correção estimada</Marcar>
-        {p.modulos.ipca && <Campo rotulo="IPCA estimado ao ano" ajuda="Padrão: 4,9%, o da planilha de cenários." className="max-w-xs"><Num valor={p.ipcaAno} unidade="pct" onChange={(v) => set({ ipcaAno: v })} /></Campo>}
+      <Bloco titulo="Correção pelo IPCA" nota="A página mostra reais de hoje por padrão. Com a opção visível, o proprietário pode ver os repasses corrigidos por uma estimativa de inflação.">
+        <Visivel p={p} set={set} id="fluxo.ipca">Oferecer a opção de correção estimada</Visivel>
+        {comIpca && <Campo rotulo="IPCA estimado ao ano" ajuda="Padrão: 4,9%, o da planilha de cenários." className="max-w-xs"><Num valor={p.ipcaAno} unidade="pct" onChange={(v) => set({ ipcaAno: v })} /></Campo>}
       </Bloco>
     </div>
   );
 }
 
-/* Conteúdo de "Quem somos": vale para todos os painéis publicados a partir da alteração. */
-export function AbaInstitucional({ inst, onChange }: { inst: Institucional; onChange: (i: Institucional) => void }) {
-  const set = (parte: Partial<Institucional>) => onChange({ ...inst, ...parte });
+/* Todas as seções e blocos da página, cada um com a sua caixa de marcar. Serve à proposta e ao padrão da Young. */
+export function ListaDeSecoes({ ocultas, onChange }: { ocultas: string[]; onChange: (o: string[]) => void }) {
+  const caixa = (id: string, rotulo: string) => (
+    <Marcar marcado={!ocultas.includes(id)} onChange={(v) => onChange(v ? ocultas.filter((x) => x !== id) : [...ocultas, id])}>{rotulo}</Marcar>
+  );
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {SECOES.map((sec) => (
+        <div className="space-y-2 rounded-lg border p-4" key={sec.id}>
+          <div className="font-semibold text-secondary">{caixa(sec.id, sec.rotulo)}</div>
+          <div className={"space-y-2 pl-6" + (ocultas.includes(sec.id) ? " opacity-50" : "")}>
+            {BLOCOS.filter((b) => b.secao === sec.id).map((b) => (
+              <div key={b.id}>
+                {caixa(b.id, b.rotulo)}
+                {b.nota && <p className="pl-6 text-xs text-muted-foreground">{b.nota}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* O que aparece na página desta proposta: cada seção e cada bloco pode ser exibido ou ocultado. O mesmo pode ser
+   feito na prévia, com um clique no bloco. Os textos são alterados na prévia; aqui ficam listados os já alterados. */
+export function AbaSecoes({ p, set, inst }: PropsAba) {
+  const alterados = TEXTOS.filter((t) => typeof p.textos[t.chave] === "string" && p.textos[t.chave].trim());
+  const semTexto = (chave: string) => { const t = { ...p.textos }; delete t[chave]; set({ textos: t }); };
+  const igualAoPadrao = p.ocultas.length === inst.ocultas.length && p.ocultas.every((x) => inst.ocultas.includes(x));
   return (
     <div className="space-y-4">
       <Bloco
-        titulo="Apresentação" nota='Texto e números da seção "Quem somos". Vale para todas as propostas; uma página já publicada só muda quando é atualizada.'
-        acoes={<Button type="button" variant="outline" size="sm" onClick={() => onChange(structuredClone(INSTITUCIONAL_PADRAO))}>Voltar ao padrão da carta</Button>}
+        titulo="O que o proprietário vê" nota="Desmarque para ocultar. Ocultar uma seção oculta tudo o que está dentro dela. Bloco oculto não é enviado ao proprietário, nem escondido na página."
+        acoes={<Button type="button" variant="outline" size="sm" disabled={igualAoPadrao} onClick={() => set({ ocultas: [...inst.ocultas] })}><RotateCcw className="mr-1 h-4 w-4" />Voltar ao padrão da Young</Button>}
       >
-        <Campo rotulo="Texto" ajuda="Um parágrafo por linha.">
-          <Texto valor={inst.apresentacao.join("\n")} linhas={7} onChange={(v) => set({ apresentacao: v.split("\n").map((x) => x.trim()).filter(Boolean) })} />
-        </Campo>
-        <Campo rotulo="Cidades com projetos em desenvolvimento" ajuda="Separadas por vírgula.">
-          <Texto valor={inst.cidades.join(", ")} onChange={(v) => set({ cidades: v.split(",").map((x) => x.trim()).filter(Boolean) })} />
-        </Campo>
+        <ListaDeSecoes ocultas={p.ocultas} onChange={(o) => set({ ocultas: o })} />
       </Bloco>
-      <Bloco titulo="Indicadores" nota="A fonte de “imóveis lançados” e “em licenciamento” ainda precisa ser confirmada."
-        acoes={<Incluir onClick={() => set({ indicadores: [...inst.indicadores, { valor: "", rotulo: "" }] })}>Indicador</Incluir>}>
-        <div className="max-w-xl space-y-2">
-          {inst.indicadores.map((x, i) => {
-            const mudar = (parte: Partial<typeof x>) => set({ indicadores: inst.indicadores.map((y, k) => (k === i ? { ...y, ...parte } : y)) });
-            return (
-              <div className="grid grid-cols-[160px_1fr_36px] items-center gap-2" key={i}>
-                <Texto valor={x.valor} onChange={(v) => mudar({ valor: v })} placeholder="+2.000" rotulo="Valor" />
-                <Texto valor={x.rotulo} onChange={(v) => mudar({ rotulo: v })} placeholder="imóveis lançados" rotulo="Rótulo" />
-                <Excluir rotulo="Excluir indicador" onClick={() => set({ indicadores: inst.indicadores.filter((_, k) => k !== i) })} />
-              </div>
-            );
-          })}
-        </div>
-        <Marcar marcado={inst.seloGptw} onChange={(v) => set({ seloGptw: v })}>Mostrar o selo Great Place To Work</Marcar>
-      </Bloco>
-      <Bloco titulo="Vendas no lançamento" nota="Lotes vendidos em até 30 dias depois do lançamento."
-        acoes={<Incluir onClick={() => set({ lancamentos: [...inst.lancamentos, { ano: new Date().getFullYear(), nome: "", cidade: "", lotes: 0, vendasLancamento: 0, video: "" }] })}>Lançamento</Incluir>}>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead className="min-w-[90px]">Ano</TableHead><TableHead className="min-w-[180px]">Empreendimento</TableHead><TableHead className="min-w-[160px]">Cidade</TableHead><TableHead className="min-w-[100px]">Lotes</TableHead><TableHead className="min-w-[110px]">No lançamento</TableHead><TableHead className="min-w-[200px]">Vídeo</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>
-              {inst.lancamentos.map((l, i) => {
-                const mudar = (parte: Partial<typeof l>) => set({ lancamentos: inst.lancamentos.map((y, k) => (k === i ? { ...y, ...parte } : y)) });
-                return (
-                  <TableRow key={i}>
-                    <TableCell className="p-1"><Num valor={l.ano} unidade="int" onChange={(v) => mudar({ ano: v })} rotulo="Ano" /></TableCell>
-                    <TableCell className="p-1"><Texto valor={l.nome} onChange={(v) => mudar({ nome: v })} rotulo="Empreendimento" /></TableCell>
-                    <TableCell className="p-1"><Texto valor={l.cidade} onChange={(v) => mudar({ cidade: v })} rotulo="Cidade" /></TableCell>
-                    <TableCell className="p-1"><Num valor={l.lotes} unidade="int" onChange={(v) => mudar({ lotes: v })} rotulo="Total de lotes" /></TableCell>
-                    <TableCell className="p-1"><Num valor={l.vendasLancamento} unidade="int" onChange={(v) => mudar({ vendasLancamento: v })} rotulo="Vendas no lançamento" /></TableCell>
-                    <TableCell className="p-1"><Texto valor={l.video} onChange={(v) => mudar({ video: v })} placeholder="https://" rotulo="Vídeo" /></TableCell>
-                    <TableCell className="p-1"><Excluir rotulo="Excluir lançamento" onClick={() => set({ lancamentos: inst.lancamentos.filter((_, k) => k !== i) })} /></TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </Bloco>
-      <Bloco titulo="Empreendimentos" acoes={<Incluir onClick={() => set({ portfolio: [...inst.portfolio, { nome: "", cidade: "" }] })}>Empreendimento</Incluir>}>
-        <div className="max-w-2xl space-y-2">
-          {inst.portfolio.map((e, i) => {
-            const mudar = (parte: Partial<typeof e>) => set({ portfolio: inst.portfolio.map((y, k) => (k === i ? { ...y, ...parte } : y)) });
-            return (
-              <div className="grid grid-cols-[1fr_1fr_36px] items-center gap-2" key={i}>
-                <Texto valor={e.nome} onChange={(v) => mudar({ nome: v })} placeholder="Nome" rotulo="Nome" />
-                <Texto valor={e.cidade} onChange={(v) => mudar({ cidade: v })} placeholder="Cidade" rotulo="Cidade" />
-                <Excluir rotulo="Excluir empreendimento" onClick={() => set({ portfolio: inst.portfolio.filter((_, k) => k !== i) })} />
-              </div>
-            );
-          })}
-        </div>
+      <Bloco titulo="Textos alterados nesta proposta" nota='Para alterar um texto, abra a aba "Prévia" e clique nele. A alteração vale só para esta proposta; o padrão de todas as propostas fica em "Padrão do painel".'>
+        {!alterados.length ? (
+          <p className="text-sm text-muted-foreground">Nenhum: a página usa os textos do padrão da Young.</p>
+        ) : (
+          <ul className="space-y-3">
+            {alterados.map((t) => (
+              <li key={t.chave} className="rounded-md border p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">{t.secao} · {t.rotulo}</span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => semTexto(t.chave)}><RotateCcw className="mr-1 h-3.5 w-3.5" />Voltar ao padrão</Button>
+                </div>
+                <p className="mt-1">{p.textos[t.chave]}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Padrão: {molde(inst.textos, t.chave)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
       </Bloco>
     </div>
   );

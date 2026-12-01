@@ -37,6 +37,8 @@ export const hojeIso = () => {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 };
+/* Código que identifica a proposta para o proprietário: o identificador do link, em maiúsculas e em grupos de 5. */
+export const codigoDaProposta = (slug: string) => slug.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().replace(/(.{5})(?=.)/g, "$1-");
 export const NOME_CENARIO = { pessimista: "Pessimista", realista: "Realista", otimista: "Otimista" } as const;
 /* "A, B1 e B2" */
 export const enumerar = (v: string[]) => (v.length <= 1 ? v.join("") : v.slice(0, -1).join(", ") + " e " + v[v.length - 1]);

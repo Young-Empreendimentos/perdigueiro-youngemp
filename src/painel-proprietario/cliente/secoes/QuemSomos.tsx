@@ -1,39 +1,45 @@
 import { Play } from "lucide-react";
-import { inteiro, pct } from "../../formato";
+import { enumerar, inteiro, pct } from "../../formato";
 import type { PacoteCliente } from "../../proposta/tipos";
+import { Bloco, T } from "../edicao";
 import { Secao } from "../pecas";
 
 export function QuemSomos({ p }: { p: PacoteCliente }) {
   const i = p.institucional;
   return (
-    <Secao id="quem-somos" numero="01" titulo="Quem somos" resumo="Urbanizadora gaúcha, com loteamentos, bairros planejados e condomínios fechados em todo o Rio Grande do Sul.">
+    <Secao id="quem-somos" numero="01">
       <div className="duas-colunas">
-        <div className="prosa">
+        <Bloco id="quem-somos.apresentacao" className="prosa">
           {i.apresentacao.map((t, k) => <p key={k}>{t}</p>)}
-          {i.cidades.length > 0 && (
-            <p className="suave">Projetos em desenvolvimento em {i.cidades.slice(0, -1).join(", ")} e {i.cidades[i.cidades.length - 1]}.</p>
-          )}
-        </div>
+          {i.cidades.length > 0 && <T k="quem-somos.cidades" v={{ cidades: enumerar(i.cidades) }} como="p" className="suave" />}
+        </Bloco>
         <div className="indicadores">
-          {i.indicadores.map((x) => (
-            <div key={x.rotulo} className="indicador">
-              <strong>{x.valor}</strong>
-              <span>{x.rotulo}</span>
-            </div>
-          ))}
+          {i.indicadores.length > 0 && (
+            <Bloco id="quem-somos.indicadores" className="indicadores-grade">
+              {i.indicadores.map((x) => (
+                <div key={x.rotulo} className="indicador">
+                  <strong>{x.valor}</strong>
+                  <span>{x.rotulo}</span>
+                </div>
+              ))}
+            </Bloco>
+          )}
           {i.seloGptw && (
-            <div className="selo-gptw">
-              <strong>Great Place To Work</strong>
-              <span>Empresa certificada</span>
-            </div>
+            <Bloco id="quem-somos.selo" className={"selo-gptw" + (i.seloGptwImagem ? " com-imagem" : "")}>
+              {i.seloGptwImagem && <img src={i.seloGptwImagem} alt="Selo Great Place To Work" loading="lazy" />}
+              <div>
+                <T k="quem-somos.selo.titulo" como="strong" />
+                <T k="quem-somos.selo.texto" />
+              </div>
+            </Bloco>
           )}
         </div>
       </div>
 
       {i.lancamentos.length > 0 && (
-        <div className="bloco">
-          <h3>Vendas no lançamento</h3>
-          <p className="suave">Lotes vendidos em até 30 dias depois do evento de lançamento de cada empreendimento.</p>
+        <Bloco id="quem-somos.lancamentos" className="bloco">
+          <T k="quem-somos.lancamentos.titulo" como="h3" />
+          <T k="quem-somos.lancamentos.texto" como="p" className="suave" />
           <ul className="lancamentos">
             {i.lancamentos.map((l) => {
               const parte = l.lotes > 0 ? l.vendasLancamento / l.lotes : 0;
@@ -59,21 +65,24 @@ export function QuemSomos({ p }: { p: PacoteCliente }) {
               );
             })}
           </ul>
-        </div>
+        </Bloco>
       )}
 
       {i.portfolio.length > 0 && (
-        <div className="bloco">
-          <h3>Empreendimentos</h3>
-          <ul className="portfolio">
+        <Bloco id="quem-somos.portfolio" className="bloco">
+          <T k="quem-somos.portfolio.titulo" como="h3" />
+          <ul className={"portfolio" + (i.portfolio.some((e) => e.foto) ? " com-fotos" : "")}>
             {i.portfolio.map((e) => (
-              <li key={e.nome}>
-                <strong>{e.nome}</strong>
-                {e.cidade && <span>{e.cidade}</span>}
+              <li key={e.nome} className={e.foto ? "com-foto" : ""}>
+                {e.foto && <img src={e.foto} alt={"Vista aérea de " + e.nome} loading="lazy" />}
+                <div>
+                  <strong>{e.nome}</strong>
+                  {e.cidade && <span>{e.cidade}</span>}
+                </div>
               </li>
             ))}
           </ul>
-        </div>
+        </Bloco>
       )}
     </Secao>
   );

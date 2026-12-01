@@ -1,6 +1,6 @@
 /* O que o painel do proprietário aproveita do próprio Perdigueiro, para não redigitar: a proposta, a gleba dela e a
    pesquisa de mercado. Só funções puras (sem banco), para poderem ser testadas. */
-import { propostaNova } from "./proposta/padrao";
+import { nomeDaProposta, propostaNova } from "./proposta/padrao";
 import type { Amostra, Proposta } from "./proposta/tipos";
 
 export interface LinhaTerreno {
@@ -39,6 +39,7 @@ export interface OrigemPerdigueiro {
   tamanhoM2: number | null;
   loteMinimoM2: number | null;
   poligono: unknown;                  // GeoJSON da gleba (Polygon, Point, LineString ou FeatureCollection)
+  responsavel: string;                // nome de quem cadastrou a proposta (user_profiles), ou vazio
 }
 
 /* Centro aproximado de um GeoJSON: média de todas as coordenadas [longitude, latitude] encontradas. */
@@ -61,6 +62,7 @@ export function centroDoGeoJson(g: unknown): { lat: number; lng: number } | null
 
 /* Campos do painel que vêm da proposta e da gleba: proprietário, cidade, área, localização, taxa de permuta e data. */
 export function camposDoPerdigueiro(o: OrigemPerdigueiro): Pick<Proposta, "proprietario" | "cidade" | "gleba" | "lat" | "lng" | "permutaPct" | "areaGlebaM2" | "dataProposta"> {
+  // O responsável não entra aqui: "buscar de novo" não deve trocar quem assina uma proposta já montada.
   const centro = centroDoGeoJson(o.poligono);
   return {
     proprietario: o.proprietario.trim(),
@@ -75,11 +77,33 @@ export function camposDoPerdigueiro(o: OrigemPerdigueiro): Pick<Proposta, "propr
 }
 
 /* Painel novo de uma proposta: os padrões da carta-proposta, com os campos acima já preenchidos.
-   O id do painel é o id da proposta. A validade começa em 30 dias (a contar de hoje ou da data da proposta, o que for maior). */
-export function painelInicial(o: OrigemPerdigueiro): Proposta {
+   O id do painel é o id da proposta. Quem assina começa sendo quem cadastrou a proposta. A validade começa em 30 dias
+   (a contar de hoje ou da data da proposta, o que for maior). `ocultasPadrao`: os blocos ocultos no padrão da Young.
+   Com `copiarDe` (outro painel da mesma gleba), os parâmetros vêm dele; o que é da proposta (data, permuta, nome,
+   código, validade) é sempre novo, para o proprietário distinguir uma proposta da outra. */
+export function painelInicial(o: OrigemPerdigueiro, ocultasPadrao?: string[], copiarDe?: Proposta): Proposta {
   const base = propostaNova();
   const d = new Date(o.dataProposta + "T12:00:00");
   d.setDate(d.getDate() + 30);
   const pelaProposta = d.toISOString().slice(0, 10);
-  return { ...base, ...camposDoPerdigueiro(o), id: o.propostaId, validade: base.validade > pelaProposta ? base.validade : pelaProposta };
+  const doPerdigueiro = camposDoPerdigueiro(o);
+  const novo: Proposta = {
+    ...base,
+    ...(copiarDe ? structuredClone(copiarDe) : {}),
+    ...doPerdigueiro,
+    esquema: base.esquema,
+    id: o.propostaId,
+    slug: base.slug,
+    nome: nomeDaProposta(o.dataProposta),
+    ficticia: false,
+    criadaEm: base.criadaEm,
+    atualizadaEm: base.atualizadaEm,
+    validade: base.validade > pelaProposta ? base.validade : pelaProposta,
+    ocultas: copiarDe ? [...copiarDe.ocultas] : ocultasPadrao ? [...ocultasPadrao] : base.ocultas,
+    responsavel: { ...(copiarDe?.responsavel ?? base.responsavel), nome: o.responsavel.trim() || copiarDe?.responsavel.nome || "" },
+  };
+  // Se a proposta nova não trouxe permuta ou área, valem as do painel copiado.
+  if (copiarDe && !(doPerdigueiro.permutaPct > 0)) novo.permutaPct = copiarDe.permutaPct;
+  if (copiarDe && !(doPerdigueiro.areaGlebaM2 > 0)) novo.areaGlebaM2 = copiarDe.areaGlebaM2;
+  return novo;
 }

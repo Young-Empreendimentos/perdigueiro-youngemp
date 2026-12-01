@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Calendar, FileText, MapPin, Building2, Tag, ExternalLink, Clock, Loader2, DollarSign, Percent, Pencil, Save, X, Trash2, PanelsTopLeft } from "lucide-react";
+import { Calendar, FileText, MapPin, Building2, Tag, ExternalLink, Clock, Loader2, DollarSign, Percent, Pencil, Save, X, Trash2, PanelsTopLeft, MessageSquare } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Dialog,
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import {
   AlertDialog,
@@ -38,6 +39,9 @@ interface PropostaDetailsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+// Comentário da proposta: curto de propósito (o banco recusa mais que isso).
+const LIMITE_COMENTARIO = 280;
+
 const TIPO_LABELS: Record<string, string> = {
   compra: "Compra",
   parceria: "Parceria",
@@ -55,6 +59,10 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
   const [isEditing, setIsEditing] = useState(false);
   const [precoHa, setPrecoHa] = useState<string>("");
   const [percentualProposto, setPercentualProposto] = useState<string>("");
+  const [comentarioSalvo, setComentarioSalvo] = useState<string>("");
+  const [comentario, setComentario] = useState<string>("");
+  const [editandoComentario, setEditandoComentario] = useState(false);
+  const [salvandoComentario, setSalvandoComentario] = useState(false);
   const { getCartaPropostaUrl, updateProposta, deleteProposta } = usePropostas();
   const { isAdmin, user } = useAuth();
   const navigate = useNavigate();
@@ -76,6 +84,9 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
       setPrecoHa(proposta.preco_ha?.toString() || "");
       setPercentualProposto(proposta.percentual_proposto?.toString() || "");
       setIsEditing(false);
+      setComentarioSalvo(proposta.comentario ?? "");
+      setComentario(proposta.comentario ?? "");
+      setEditandoComentario(false);
     }
   }, [proposta]);
 
@@ -125,6 +136,23 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
           ? error.message
           : "Erro ao atualizar proposta",
       );
+    }
+  };
+
+  const handleSaveComentario = async () => {
+    const texto = comentario.replace(/\s+/g, " ").trim().slice(0, LIMITE_COMENTARIO);
+    setSalvandoComentario(true);
+    try {
+      await updateProposta.mutateAsync({ id: proposta.id, comentario: texto || null });
+      setComentarioSalvo(texto);
+      setComentario(texto);
+      setEditandoComentario(false);
+      toast.success(texto ? "Comentário salvo" : "Comentário removido");
+    } catch (error) {
+      console.error("Error saving comentario:", error);
+      toast.error(error instanceof SemPermissaoError ? error.message : "Erro ao salvar o comentário");
+    } finally {
+      setSalvandoComentario(false);
     }
   };
 
@@ -349,6 +377,60 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
             </>
           )}
 
+          {/* Comentário: observação curta sobre a proposta */}
+          <Separator />
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="font-medium flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                Comentário
+              </h4>
+              {canEditOrDelete && !editandoComentario && (
+                <Button variant="ghost" size="sm" onClick={() => setEditandoComentario(true)}>
+                  <Pencil className="h-4 w-4 mr-1" />
+                  {comentarioSalvo ? "Alterar" : "Adicionar"}
+                </Button>
+              )}
+            </div>
+            {editandoComentario ? (
+              <div className="space-y-2">
+                <Textarea
+                  rows={3}
+                  maxLength={LIMITE_COMENTARIO}
+                  value={comentario}
+                  onChange={(e) => setComentario(e.target.value.slice(0, LIMITE_COMENTARIO))}
+                  placeholder="Observação curta sobre esta proposta"
+                  aria-label="Comentário da proposta"
+                  autoFocus
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">
+                    {comentario.length}/{LIMITE_COMENTARIO}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setComentario(comentarioSalvo);
+                        setEditandoComentario(false);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button size="sm" onClick={handleSaveComentario} disabled={salvandoComentario || comentario.trim() === comentarioSalvo}>
+                      {salvandoComentario ? <Loader2 className="h-4 w-4 animate-spin" /> : "Salvar"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : comentarioSalvo ? (
+              <p className="text-sm whitespace-pre-wrap break-words">{comentarioSalvo}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sem comentário.</p>
+            )}
+          </div>
+
           {/* Painel do proprietário: página com link e senha para o dono da gleba */}
           {showPainel && (
             <>
@@ -363,7 +445,7 @@ export function PropostaDetailsDialog({ proposta, open, onOpenChange }: Proposta
                       : !painel.data?.existe
                         ? "Ainda não criado. O painel gera a página que o proprietário abre com link e senha."
                         : !painel.data.publicadoEm
-                          ? "Criado, ainda não publicado."
+                          ? (painel.data.fechadoEm ? "Fechado; a página está fora do ar." : "Criado, ainda não publicado.")
                           : painel.data.aberturas === 0
                             ? `Publicado em ${format(new Date(painel.data.publicadoEm), "dd/MM/yyyy", { locale: ptBR })}. O proprietário ainda não abriu.`
                             : `Publicado. Aberto pelo proprietário ${painel.data.aberturas} ${painel.data.aberturas === 1 ? "vez" : "vezes"}; a última em ${format(new Date(painel.data.ultimaAbertura!), "dd/MM/yyyy HH:mm", { locale: ptBR })}.`}

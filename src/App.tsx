@@ -20,9 +20,11 @@ import Propostas from "./pages/Propostas";
 import Configuracoes from "./pages/Configuracoes";
 import PesquisasMercado from "./pages/PesquisasMercado";
 import PainelProprietario from "./pages/PainelProprietario";
+import PainelPadrao from "./pages/PainelPadrao";
 
 // Só em desenvolvimento: o painel do proprietário com dados fictícios, sem login (não entra no build de produção).
 const PainelProprietarioDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/PainelProprietarioDemo")) : null;
+const PainelPadraoDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/PainelPadraoDemo")) : null;
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -37,6 +39,9 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            {PainelPadraoDemo && (
+              <Route path="/dev/painel-padrao" element={<Suspense fallback={null}><PainelPadraoDemo /></Suspense>} />
+            )}
             {PainelProprietarioDemo && (
               <Route path="/dev/painel-proprietario" element={<Suspense fallback={null}><PainelProprietarioDemo /></Suspense>} />
             )}
@@ -80,6 +85,16 @@ const App = () => (
                 <ProtectedRoute>
                   <AppLayout>
                     <Propostas />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/propostas/painel-padrao"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <PainelPadrao />
                   </AppLayout>
                 </ProtectedRoute>
               }
