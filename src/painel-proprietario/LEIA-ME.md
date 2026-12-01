@@ -29,6 +29,12 @@ São três peças:
 - Quem assina começa sendo **quem cadastrou a proposta** no Perdigueiro.
 - Painel gravado no formato antigo é convertido ao ser lido (`proposta/normalizar.ts`).
 
+## Permuta financeira em detalhe (pedido de Eduardo em 01/12/2026, terceiro lote)
+
+- A página abre no cenário **realista**.
+- **Premissas dos cenários**: uma frase com o essencial do cenário escolhido e, recolhida, a tabela dos três cenários lado a lado (lançamento, prazo, à vista, financiamentos, total a receber e último repasse). Bloco `fluxo.premissas`.
+- **Planilha do fluxo**, por ano ou mês a mês: lotes vendidos, receita total, impostos, comissão, taxa de administração, receita líquida, participação e distribuição (com a acumulada). Bloco `fluxo.deducoes`; componente `cliente/PlanilhaFluxo.tsx`. As linhas saem de `fluxoFinanceira` (`linhas`) e fecham mês a mês com o motor: receita líquida × participação = o que o proprietário recebe (teste em `calculo.test.ts`).
+
 ## Pastas
 
 | Pasta | O que tem |

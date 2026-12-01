@@ -30,8 +30,9 @@ export const BLOCOS: DefBloco[] = [
 
   { id: "fluxo.licenciamento", secao: "fluxo", rotulo: "Cronograma de licenciamento" },
   { id: "fluxo.financeira", secao: "fluxo", rotulo: "Permuta financeira" },
+  { id: "fluxo.premissas", secao: "fluxo", rotulo: "Permuta financeira: premissas dos cenários" },
+  { id: "fluxo.deducoes", secao: "fluxo", rotulo: "Permuta financeira: planilha do fluxo (receita, deduções e distribuição)", nota: "Por ano ou mês a mês." },
   { id: "fluxo.velocidade", secao: "fluxo", rotulo: "Permuta financeira: réguas de velocidade de venda", nota: "Oculto, o proprietário alterna os cenários mas não altera a velocidade." },
-  { id: "fluxo.deducoes", secao: "fluxo", rotulo: "Permuta financeira: do valor recebido até a parte dele" },
   { id: "fluxo.ipca", secao: "fluxo", rotulo: "Permuta financeira: opção de corrigir pelo IPCA" },
   { id: "fluxo.fisica", secao: "fluxo", rotulo: "Permuta física" },
   { id: "fluxo.comparacao", secao: "fluxo", rotulo: "As duas permutas, lado a lado" },

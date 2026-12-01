@@ -118,12 +118,19 @@ export interface FluxoFinanceira {
   primeiroMes: number | null; // primeiro mês com recebimento
   ultimoMes: number | null;
   mesesDeVenda: number;       // do primeiro ao último lote vendido
-  /* Composição da parte do proprietário, somada no período. */
-  bruto: number;              // participação × recebido
-  imposto: number;
-  comissao: number;
-  taxaAdm: number;
+  /* Da receita do empreendimento até a parte do proprietário, mês a mês (mesmos meses de `mensal`):
+     receita total − impostos − comissão − taxa de administração = receita líquida;
+     receita líquida × participação = distribuição ao proprietário (= `mensal`). */
+  linhas: LinhasDoFluxo;
+  /* As mesmas linhas, somadas no período. */
+  receita: number;            // tudo o que os compradores pagam ao empreendimento
+  imposto: number;            // sobre o recebido
+  comissao: number;           // sobre o valor do lote, no mês da venda
+  taxaAdm: number;            // sobre o recebido, depois de impostos e comissão
+  liquida: number;            // receita − impostos − comissão − taxa de administração
+  participacao: number;       // parte do proprietário na receita líquida (a taxa de permuta)
 }
+export interface LinhasDoFluxo { receita: number[]; imposto: number[]; comissao: number[]; taxaAdm: number[]; liquida: number[] }
 
 /* Permuta financeira: recebimentos do proprietário num cenário de vendas. */
 export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): FluxoFinanceira {
@@ -131,32 +138,47 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
   const base = indiceMes(p.dataProposta.slice(0, 7));
   const cen = cenarioDoMotor(c);
   const mensal: number[] = [], lotesMes: number[] = [];
-  let bruto = 0, imposto = 0, comissao = 0, taxaAdm = 0;
+  const linhas: LinhasDoFluxo = { receita: [], imposto: [], comissao: [], taxaAdm: [], liquida: [] };
+  const mais = (v: number[], t: number, x: number) => { v[t] = (v[t] ?? 0) + x; };
+  let participacao = p.permutaPct;
   const imp = impostoTotal(p.deducoes);
   for (const f of partesDasFases(p)) {
     const ini = lic + f.defasagem;
     const r = calcular(premissas(p, a, f.parte, "financeira", mesDeIndice(base + ini)), cen, PARAMETROS);
-    const pct = r.base.pctFinanceira;
+    participacao = r.base.pctFinanceira;
     r.series.fluxoTerrenista.forEach((x, k) => {
-      mensal[ini + k] = (mensal[ini + k] ?? 0) + x;
-      lotesMes[ini + k] = (lotesMes[ini + k] ?? 0) + r.series.lotes[k];
+      const t = ini + k;
+      mais(mensal, t, x);
+      mais(lotesMes, t, r.series.lotes[k]);
+      const rec = r.series.recebido[k] ?? 0, vendido = r.series.vendasVista[k] ?? 0;
+      const i = rec * imp, c0 = vendido * p.deducoes.comissao, adm = (rec - i - c0) * p.deducoes.taxaAdm;
+      mais(linhas.receita, t, rec);
+      mais(linhas.imposto, t, i);
+      mais(linhas.comissao, t, c0);
+      mais(linhas.taxaAdm, t, adm);
+      mais(linhas.liquida, t, rec - i - c0 - adm);
     });
-    const rec = soma(r.series.recebido), vista = soma(r.series.vendasVista);
-    bruto += pct * rec;
-    imposto += pct * rec * imp;
-    comissao += pct * vista * p.deducoes.comissao;
-    taxaAdm += pct * (rec * (1 - imp) - vista * p.deducoes.comissao) * p.deducoes.taxaAdm;
   }
-  for (let t = 0; t < mensal.length; t++) { mensal[t] ??= 0; lotesMes[t] ??= 0; }
-  while (mensal.length && Math.abs(mensal[mensal.length - 1]) < 1e-6) { mensal.pop(); lotesMes.pop(); }
+  const series = [mensal, lotesMes, linhas.receita, linhas.imposto, linhas.comissao, linhas.taxaAdm, linhas.liquida];
+  for (let t = 0; t < mensal.length; t++) for (const v of series) v[t] ??= 0;
+  while (mensal.length && Math.abs(mensal[mensal.length - 1]) < 1e-6 && Math.abs(linhas.receita[mensal.length - 1]) < 1e-6) for (const v of series) v.pop();
   const com = mensal.map((x, t) => (x > 1e-6 ? t : -1)).filter((t) => t >= 0);
   const vend = lotesMes.map((x, t) => (x > 1e-9 ? t : -1)).filter((t) => t >= 0);
   return {
     mesBase: mesDeIndice(base), licenciamento: lic, mensal, lotesMes, total: soma(mensal), anual: porAno(mensal),
     primeiroMes: com.length ? com[0] : null, ultimoMes: com.length ? com[com.length - 1] : null,
     mesesDeVenda: vend.length ? vend[vend.length - 1] - vend[0] + 1 : 0,
-    bruto, imposto, comissao, taxaAdm,
+    linhas,
+    receita: soma(linhas.receita), imposto: soma(linhas.imposto), comissao: soma(linhas.comissao), taxaAdm: soma(linhas.taxaAdm), liquida: soma(linhas.liquida),
+    participacao,
   };
+}
+
+/* Soma uma série mensal em períodos: 1 = mês a mês, 12 = ano a ano (ano 1 = meses 0 a 11 a partir da proposta). */
+export function agrupar(mensal: number[], tamanho: number): number[] {
+  const v: number[] = [];
+  mensal.forEach((x, t) => { const i = Math.floor(t / tamanho); v[i] = (v[i] ?? 0) + x; });
+  return v;
 }
 
 export function porAno(mensal: number[]): number[] {

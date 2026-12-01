@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import planilha from "./planilha-cenarios";
 import { limparOcultas, visivel } from "./blocos";
 import {
-  aderencia, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
+  aderencia, agrupar, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
   mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote,
 } from "./calculo";
 import { margemInterna } from "./interno";
@@ -108,9 +108,45 @@ describe("conferência contra a planilha de cenários", () => {
 
   it("composição da parte do proprietário fecha com o líquido", () => {
     const f = fluxoFinanceira(p, a, cen(100, 17, 0.15, 0.6, 0.1, 0.1, NOMINAL));
-    expect(f.bruto - f.imposto - f.comissao - f.taxaAdm).toBeCloseTo(f.total, 2);
-    // comissão: 6% de 21% do VGV
-    expect(f.comissao).toBeCloseTo(0.21 * 0.06 * 54600000, 2);
+    expect(f.receita - f.imposto - f.comissao - f.taxaAdm).toBeCloseTo(f.liquida, 2);
+    expect(f.liquida * f.participacao).toBeCloseTo(f.total, 2);
+    expect(f.participacao).toBe(0.21);
+    // comissão: 6% do VGV
+    expect(f.comissao).toBeCloseTo(0.06 * 54600000, 2);
+    expect(f.imposto).toBeCloseTo(0.06 * f.receita, 2);
+  });
+});
+
+describe("planilha do fluxo: da receita total à distribuição", () => {
+  const p = propostaDeExemplo();
+  const f = fluxoFinanceira(p, referencia(p), p.cenarios.realista);
+  const l = f.linhas;
+  it("todas as linhas têm os mesmos meses", () => {
+    for (const v of [l.receita, l.imposto, l.comissao, l.taxaAdm, l.liquida, f.lotesMes]) expect(v.length).toBe(f.mensal.length);
+  });
+  it("mês a mês: receita − deduções = líquida, e líquida × participação = o que o proprietário recebe", () => {
+    f.mensal.forEach((x, t) => {
+      expect(Math.abs(l.receita[t] - l.imposto[t] - l.comissao[t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
+      expect(Math.abs(l.liquida[t] * f.participacao - x)).toBeLessThan(0.005);
+    });
+  });
+  it("as deduções seguem as taxas: imposto sobre o recebido, comissão sobre a venda, administração sobre o que sobra", () => {
+    expect(f.imposto / f.receita).toBeCloseTo(0.0673, 6);
+    expect(f.comissao).toBeCloseTo(0.06 * 264 * 120000, 2);
+    expect(f.taxaAdm).toBeCloseTo(0.0755 * (f.receita - f.imposto - f.comissao), 2);
+    expect(f.receita).toBeGreaterThan(264 * 120000); // inclui os juros pagos pelos compradores
+  });
+  it("sem recebimento antes do registro; agrupado por ano soma o mesmo total", () => {
+    expect(soma(l.receita.slice(0, 18))).toBe(0);
+    expect(soma(agrupar(l.receita, 12))).toBeCloseTo(f.receita, 4);
+    expect(agrupar(f.mensal, 12)).toEqual(f.anual);
+    expect(agrupar(f.mensal, 1)).toEqual(f.mensal);
+  });
+  it("com fases, as linhas continuam fechando mês a mês", () => {
+    const q: Proposta = { ...p, fases: [{ nome: "Fase 1", parte: 0.6, mesesAposPrimeira: 0 }, { nome: "Fase 2", parte: 0.4, mesesAposPrimeira: 18 }] };
+    const g = fluxoFinanceira(q, referencia(q), q.cenarios.otimista);
+    g.mensal.forEach((x, t) => expect(Math.abs(g.linhas.liquida[t] * g.participacao - x)).toBeLessThan(0.005));
+    expect(g.linhas.receita.length).toBe(g.mensal.length);
   });
 });
 
@@ -276,8 +312,8 @@ describe("padrões e conferência interna", () => {
     expect(impostoTotal(ret.deducoes)).toBe(0.04);
     const presumido = fluxoFinanceira(p, referencia(p), p.cenarios.realista);
     const noRet = fluxoFinanceira(ret, referencia(ret), ret.cenarios.realista);
-    expect(noRet.imposto / noRet.bruto).toBeCloseTo(0.04, 6);
-    expect(presumido.imposto / presumido.bruto).toBeCloseTo(0.0673, 6);
+    expect(noRet.imposto / noRet.receita).toBeCloseTo(0.04, 6);
+    expect(presumido.imposto / presumido.receita).toBeCloseTo(0.0673, 6);
     expect(noRet.total).toBeGreaterThan(presumido.total);
     expect(pendencias({ ...ret, deducoes: { ...ret.deducoes, retPct: 0 } })).toContain("Alíquota do RET");
   });
