@@ -5,10 +5,10 @@ import planilha from "./planilha-cenarios";
 import { limparOcultas, visivel } from "./blocos";
 import {
   aderencia, agrupar, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
-  mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote,
+  mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote, vendasComDistratos,
 } from "./calculo";
 import { margemInterna } from "./interno";
-import { ADERENCIA_PADRAO, CRONOGRAMA_PADRAO, DEDUCOES_PADRAO, INSTITUCIONAL_PADRAO, propostaDeExemplo, propostaNova } from "./padrao";
+import { ADERENCIA_PADRAO, CRONOGRAMA_PADRAO, DEDUCOES_PADRAO, DISTRATOS_PADRAO, INSTITUCIONAL_PADRAO, propostaDeExemplo, propostaNova } from "./padrao";
 import { normalizarInstitucional, normalizarPainel } from "./normalizar";
 import { montarPacote, pendencias } from "./pacote";
 import { juntarTextos, molde, preencher, TEXTOS, textoPadrao } from "./textos";
@@ -150,6 +150,86 @@ describe("planilha do fluxo: da receita total à distribuição", () => {
   });
 });
 
+describe("distratos (opcional)", () => {
+  const p = propostaDeExemplo();
+  const ligado: Proposta = { ...p, distratos: { ...DISTRATOS_PADRAO, ativo: true } };
+  const sem = fluxoFinanceira(p, referencia(p), p.cenarios.realista);
+  const f = fluxoFinanceira(ligado, referencia(ligado), ligado.cenarios.realista);
+  const lote = 120000;
+
+  it("desligados por padrão: não entram no cálculo nem vão para o proprietário", () => {
+    expect(propostaNova().distratos.ativo).toBe(false);
+    expect(p.distratos.ativo).toBe(false);
+    expect(sem.razaoVenda).toBe(1);
+    expect(sem.distratos).toBe(0);
+    expect(sem.devolucao).toBe(0);
+    expect(soma(sem.lotesMes)).toBeCloseTo(264, 6);
+    // mesmo com razão de venda cadastrada no cenário, sem ligar não muda nada
+    const semRazao: Proposta = { ...p, cenarios: { ...p.cenarios, realista: { ...p.cenarios.realista, razaoVenda: 1 } } };
+    expect(fluxoFinanceira(semRazao, referencia(p), semRazao.cenarios.realista).total).toBeCloseTo(sem.total, 6);
+    const pacote = montarPacote(p, INSTITUCIONAL_PADRAO);
+    expect(pacote.distratos).toBeNull();
+    expect(JSON.stringify(pacote)).not.toContain("razaoVenda");
+    expect(JSON.stringify(pacote)).not.toContain("retencaoPct");
+  });
+  it("ligados: vão para o proprietário só as premissas, sem a marca interna de ligado", () => {
+    const pacote = montarPacote(ligado, INSTITUCIONAL_PADRAO);
+    expect(pacote.distratos).toEqual({ mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.85, custoPct: 0.015, mesesAteRevenda: 4 });
+    expect(pacote.cenarios.realista.razaoVenda).toBe(1.3);
+    // a página calcula igual ao painel
+    expect(fluxoFinanceira(pacote, referencia(pacote), pacote.cenarios.realista).total).toBeCloseTo(f.total, 6);
+  });
+  it("razão de venda 1,30: contratos = lotes × 1,30, e todo lote termina vendido", () => {
+    expect(f.razaoVenda).toBe(1.3);
+    expect(soma(f.lotesMes) / 264).toBeGreaterThan(1.295);
+    expect(soma(f.lotesMes) / 264).toBeLessThanOrEqual(1.3 + 1e-9);
+    expect(soma(f.lotesMes) - f.distratos).toBeCloseTo(264, 6);
+    expect(f.mesesDeVenda).toBeGreaterThan(sem.mesesDeVenda);
+  });
+  it("as linhas fecham mês a mês, com devoluções e custos de distrato", () => {
+    const l = f.linhas;
+    f.mensal.forEach((x, t) => {
+      expect(Math.abs(l.receita[t] - l.devolucao[t] - l.imposto[t] - l.comissao[t] - l.custoDistrato[t] - l.taxaAdm[t] - l.liquida[t])).toBeLessThan(0.005);
+      expect(Math.abs(l.liquida[t] * f.participacao - x)).toBeLessThan(0.005);
+    });
+    for (const v of [l.receita, l.devolucao, l.custoDistrato, f.lotesMes, f.distratosMes]) expect(v.length).toBe(f.mensal.length);
+  });
+  it("cada distrato: 10% do lote recebido, 15% disso devolvido, 1,5% do lote de custo, comissão em toda venda", () => {
+    expect(f.devolucao).toBeCloseTo(f.distratos * lote * 0.1 * 0.15, 2);
+    expect(f.custoDistrato).toBeCloseTo(f.distratos * lote * 0.015, 2);
+    expect(f.comissao).toBeCloseTo(0.06 * soma(f.lotesMes) * lote, 2);
+    expect(f.imposto).toBeCloseTo(0.0673 * (f.receita - f.devolucao), 2);
+    // o primeiro distrato acontece 18 meses depois da primeira venda
+    expect(f.distratosMes.findIndex((x) => x > 0)).toBe(18 + 18);
+  });
+  it("efeito para o proprietário: total parecido, recebimento mais tarde", () => {
+    expect(Math.abs(f.total / sem.total - 1)).toBeLessThan(0.05);
+    const ate = (g: typeof f, meses: number) => soma(g.mensal.slice(0, 18 + meses));
+    expect(ate(f, 36) / f.total).toBeLessThan(ate(sem, 36) / sem.total);
+    expect(f.ultimoMes!).toBeGreaterThan(sem.ultimoMes!);
+  });
+  it("vendas com distratos: o lote desfeito volta ao estoque e é vendido de novo no ritmo do cenário", () => {
+    const v = vendasComDistratos([10, 10, 10], 10, 1.5, 6, 2);
+    expect(soma(v.brutas) - soma(v.desfeitas)).toBeCloseTo(30, 6);
+    expect(soma(v.brutas)).toBeGreaterThan(44);
+    expect(soma(v.brutas)).toBeLessThanOrEqual(45 + 1e-9);
+    expect(v.desfeitas[0]).toBeCloseTo(10 / 3, 6);   // 1 − 1/1,5 = um terço
+    expect(v.brutas[8]).toBeCloseTo(10 / 3, 6);      // volta 6 + 2 meses depois
+    expect(v.brutas.slice(3, 8).every((x) => x === 0)).toBe(true);
+  });
+  it("com fases, o ritmo e os distratos valem em cada fase", () => {
+    const q: Proposta = { ...ligado, fases: [{ nome: "Fase 1", parte: 0.5, mesesAposPrimeira: 0 }, { nome: "Fase 2", parte: 0.5, mesesAposPrimeira: 24 }] };
+    const g = fluxoFinanceira(q, referencia(q), q.cenarios.realista);
+    expect(soma(g.lotesMes) - g.distratos).toBeCloseTo(264, 6);
+    g.mensal.forEach((x, t) => expect(Math.abs(g.linhas.liquida[t] * g.participacao - x)).toBeLessThan(0.005));
+  });
+  it("pendências quando ligados: razão entre 1 e 3 e percentuais válidos", () => {
+    expect(pendencias(ligado)).toEqual([]);
+    expect(pendencias({ ...ligado, cenarios: { ...ligado.cenarios, otimista: { ...ligado.cenarios.otimista, razaoVenda: 0.8 } } })).toContain("Cenário otimista: razão de venda entre 1 e 3");
+    expect(pendencias({ ...p, cenarios: { ...p.cenarios, otimista: { ...p.cenarios.otimista, razaoVenda: 0.8 } } })).toEqual([]);
+  });
+});
+
 describe("produto e permuta física", () => {
   const p = propostaDeExemplo();
   it("lotes do proprietário arredondados e VGV dele", () => {
@@ -258,7 +338,7 @@ describe("pacote do proprietário", () => {
   it("tem exatamente os campos previstos", () => {
     expect(Object.keys(montarPacote(p, INSTITUCIONAL_PADRAO)).sort()).toEqual([
       "aderencia", "aproveitamento", "areaGlebaM2", "cenarios", "cidade", "cronograma", "custos", "dataProposta",
-      "deducoes", "ficticia", "fases", "gleba", "institucional", "ipcaAno", "lat", "lng", "mercado", "nome", "ocultas", "permutaPct", "proprietario",
+      "deducoes", "distratos", "ficticia", "fases", "gleba", "institucional", "ipcaAno", "lat", "lng", "mercado", "nome", "ocultas", "permutaPct", "proprietario",
       "regularizacoes", "responsavel", "slug", "tamanhoLote", "textos", "tipo", "validade", "valorM2", "versao",
     ].sort());
     // O institucional vai sem os textos e as seções ocultas do padrão (os textos já vão juntados em `textos`).
@@ -380,6 +460,8 @@ describe("painel gravado no formato antigo", () => {
     expect(p.deducoes.regime).toBe("presumido");
     expect(p.deducoes.retPct).toBe(0.04);
     expect(p.deducoes.taxaAdm).toBe(0.0755);
+    expect(p.distratos).toEqual(DISTRATOS_PADRAO);                 // entra desligado
+    expect(p.cenarios.realista.razaoVenda).toBe(1.3);
     expect(p.nome).toMatch(/^Proposta de /);
     expect(pendencias(p)).toEqual([]);
   });

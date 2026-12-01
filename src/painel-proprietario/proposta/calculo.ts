@@ -10,12 +10,12 @@
    Juros: sempre taxa efetiva (12% ao ano = 0,949% ao mês), como na carta-proposta. */
 import { calcular, mesDeIndice, indiceMes, parcelar, resolver, taxaMensal } from "../motor/motor";
 import type { Parametros, Premissas, PremissasCenario } from "../motor/tipos";
-import type { Aderencia, Ajustes, Amostra, CenarioVenda, Deducoes, Etapa, Faixa, Impostos, PacoteCliente } from "./tipos";
+import type { Aderencia, Ajustes, Amostra, CenarioVenda, Deducoes, Distratos, Etapa, Faixa, Impostos, PacoteCliente } from "./tipos";
 
 /* Campos que o cálculo usa: existem com o mesmo nome na Proposta e no PacoteCliente. */
 export type BaseCalculo = Pick<
   PacoteCliente,
-  "tipo" | "permutaPct" | "areaGlebaM2" | "aproveitamento" | "tamanhoLote" | "valorM2" | "fases" | "deducoes" | "cronograma" | "dataProposta"
+  "tipo" | "permutaPct" | "areaGlebaM2" | "aproveitamento" | "tamanhoLote" | "valorM2" | "fases" | "deducoes" | "cronograma" | "dataProposta" | "distratos"
 >;
 
 const PARAMETROS: Parametros = { taxaDescontoAno: 0, overheadMensal: 0, vgvDemaisEmObra: 0 };
@@ -116,8 +116,8 @@ export interface FluxoFinanceira {
   total: number;
   anual: number[];            // ano 1 = meses 0 a 11 a partir da proposta
   primeiroMes: number | null; // primeiro mês com recebimento
-  ultimoMes: number | null;
-  mesesDeVenda: number;       // do primeiro ao último lote vendido
+  ultimoMes: number | null;   // último mês com recebimento (com distratos: até 99,5% do total)
+  mesesDeVenda: number;       // do primeiro ao último lote vendido (com distratos: até 99% dos contratos)
   /* Da receita do empreendimento até a parte do proprietário, mês a mês (mesmos meses de `mensal`):
      receita total − impostos − comissão − taxa de administração = receita líquida;
      receita líquida × participação = distribuição ao proprietário (= `mensal`). */
@@ -127,50 +127,133 @@ export interface FluxoFinanceira {
   imposto: number;            // sobre o recebido
   comissao: number;           // sobre o valor do lote, no mês da venda
   taxaAdm: number;            // sobre o recebido, depois de impostos e comissão
-  liquida: number;            // receita − impostos − comissão − taxa de administração
+  liquida: number;            // receita − devoluções − impostos − comissão − custos de distrato − taxa de administração
   participacao: number;       // parte do proprietário na receita líquida (a taxa de permuta)
+  /* Distratos (só quando ligados na proposta; senão tudo zero e razão 1). */
+  razaoVenda: number;         // contratos assinados ÷ lotes, usada no cálculo
+  distratosMes: number[];     // lotes distratados em cada mês
+  distratos: number;          // lotes distratados no período
+  devolucao: number;          // devolvido aos compradores que distrataram
+  custoDistrato: number;      // tabelionato, registro, leiloeiro etc.
 }
-export interface LinhasDoFluxo { receita: number[]; imposto: number[]; comissao: number[]; taxaAdm: number[]; liquida: number[] }
+export interface LinhasDoFluxo {
+  receita: number[]; devolucao: number[]; imposto: number[]; comissao: number[]; custoDistrato: number[]; taxaAdm: number[]; liquida: number[];
+}
 
-/* Permuta financeira: recebimentos do proprietário num cenário de vendas. */
+/* Os distratos valem para este cálculo? Só se estiverem ligados na proposta e a razão de venda do cenário passar de 1. */
+export function distratosDoCenario(p: BaseCalculo, c: CenarioVenda): { d: Distratos; razao: number } | null {
+  const d = p.distratos;
+  const razao = c.razaoVenda ?? 1;
+  return d && d.ativo !== false && razao > 1 + 1e-9 ? { d, razao: Math.min(razao, 3) } : null;
+}
+
+/* Vendas com distratos. `plano` são os lotes vendidos por mês sem distratos (do motor). O ritmo de venda é o mesmo,
+   agora de vendas brutas: de cada venda, a fração 1 − 1/razão é desfeita `ateDistrato` meses depois, o lote volta ao
+   estoque `ateRevenda` meses depois disso e é vendido de novo, no ritmo do cenário. Assim o total de contratos tende
+   a lotes × razão e o prazo para vender tudo estica. Quando resta menos de meio lote por vender, as vendas deixam de
+   ser desfeitas, para a conta terminar. */
+export function vendasComDistratos(plano: number[], ritmoDepois: number, razao: number, ateDistrato: number, ateRevenda: number) {
+  const fracao = 1 - 1 / razao;
+  const m = Math.max(1, Math.round(ateDistrato)), volta = m + Math.max(0, Math.round(ateRevenda));
+  const brutas: number[] = [], desfeitas: number[] = [], retorno: number[] = [];
+  const ritmo = ritmoDepois > 0 ? ritmoDepois : Math.max(...plano, 1);
+  let estoque = soma(plano), aguardando = 0;
+  for (let t = 0; t < 720; t++) {
+    const chegou = retorno[t] ?? 0;
+    estoque += chegou;
+    aguardando -= chegou;
+    if (estoque + aguardando < 1e-6) break;
+    const venda = Math.min(t < plano.length ? Math.max(0, plano[t]) : ritmo, estoque);
+    const desfeita = estoque + aguardando < 0.5 ? 0 : venda * fracao;
+    estoque -= venda;
+    brutas[t] = venda;
+    desfeitas[t] = desfeita;          // vendidas no mês t que serão desfeitas em t + m
+    if (desfeita > 0) { retorno[t + volta] = (retorno[t + volta] ?? 0) + desfeita; aguardando += desfeita; }
+  }
+  return { brutas, desfeitas, mesesAteDistrato: m };
+}
+
+/* Permuta financeira: recebimentos do proprietário num cenário de vendas.
+   Sem distratos, é o resultado do motor de viabilidade. Com distratos (opcional), o motor calcula os contratos que
+   ficam, com as vendas mês a mês vindas de vendasComDistratos, e os contratos desfeitos entram por cima: o comprador
+   paga `recebidoPct` do lote, em parcelas iguais, da venda até o distrato; no distrato devolve-se a parte não retida
+   e pagam-se os custos; a comissão é paga em toda venda, inclusive nas desfeitas. */
 export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): FluxoFinanceira {
   const lic = mesesLicenciamento(p.cronograma);
   const base = indiceMes(p.dataProposta.slice(0, 7));
   const cen = cenarioDoMotor(c);
-  const mensal: number[] = [], lotesMes: number[] = [];
-  const linhas: LinhasDoFluxo = { receita: [], imposto: [], comissao: [], taxaAdm: [], liquida: [] };
+  const dz = distratosDoCenario(p, c);
+  const mensal: number[] = [], lotesMes: number[] = [], distratosMes: number[] = [];
+  const linhas: LinhasDoFluxo = { receita: [], devolucao: [], imposto: [], comissao: [], custoDistrato: [], taxaAdm: [], liquida: [] };
   const mais = (v: number[], t: number, x: number) => { v[t] = (v[t] ?? 0) + x; };
   let participacao = p.permutaPct;
-  const imp = impostoTotal(p.deducoes);
+  const imp = impostoTotal(p.deducoes), com = p.deducoes.comissao, adm = p.deducoes.taxaAdm;
+  const lote = valorDoLote(a);
+  // Uma linha da planilha a partir do que entrou e saiu no mês; devolve a receita líquida.
+  const lancar = (t: number, rec: number, dev: number, vendido: number, custo: number) => {
+    const i = (rec - dev) * imp, c0 = vendido * com, tx = (rec - dev - i - c0 - custo) * adm;
+    mais(linhas.receita, t, rec);
+    mais(linhas.devolucao, t, dev);
+    mais(linhas.imposto, t, i);
+    mais(linhas.comissao, t, c0);
+    mais(linhas.custoDistrato, t, custo);
+    mais(linhas.taxaAdm, t, tx);
+    mais(linhas.liquida, t, rec - dev - i - c0 - custo - tx);
+    return rec - dev - i - c0 - custo - tx;
+  };
   for (const f of partesDasFases(p)) {
     const ini = lic + f.defasagem;
-    const r = calcular(premissas(p, a, f.parte, "financeira", mesDeIndice(base + ini)), cen, PARAMETROS);
+    const prem = premissas(p, a, f.parte, "financeira", mesDeIndice(base + ini));
+    let r = calcular(prem, cen, PARAMETROS);
     participacao = r.base.pctFinanceira;
+    let brutas = r.series.lotes, desfeitas: number[] = [], m = 0;
+    if (dz) {
+      const plano = r.series.lotes.slice(0, r.series.lotes.reduce((u, x, k) => (x > 1e-9 ? k + 1 : u), 0));
+      const v = vendasComDistratos(plano, ritmo(c, soma(plano)).vendasMes, dz.razao, dz.d.mesesAteDistrato, dz.d.mesesAteRevenda);
+      brutas = v.brutas; desfeitas = v.desfeitas; m = v.mesesAteDistrato;
+      // O motor calcula só os contratos que ficam.
+      r = calcular(prem, { ...cen, modoRitmo: "manual", vendasManuais: brutas.map((x, k) => x - (desfeitas[k] ?? 0)) }, PARAMETROS);
+    }
     r.series.fluxoTerrenista.forEach((x, k) => {
-      const t = ini + k;
-      mais(mensal, t, x);
-      mais(lotesMes, t, r.series.lotes[k]);
-      const rec = r.series.recebido[k] ?? 0, vendido = r.series.vendasVista[k] ?? 0;
-      const i = rec * imp, c0 = vendido * p.deducoes.comissao, adm = (rec - i - c0) * p.deducoes.taxaAdm;
-      mais(linhas.receita, t, rec);
-      mais(linhas.imposto, t, i);
-      mais(linhas.comissao, t, c0);
-      mais(linhas.taxaAdm, t, adm);
-      mais(linhas.liquida, t, rec - i - c0 - adm);
+      mais(mensal, ini + k, x);
+      lancar(ini + k, r.series.recebido[k] ?? 0, 0, r.series.vendasVista[k] ?? 0, 0);
     });
+    brutas.forEach((x, k) => mais(lotesMes, ini + k, x));
+    if (dz) {
+      desfeitas.forEach((q, k) => {
+        if (!(q > 0)) return;
+        const valor = q * lote, pago = valor * dz.d.recebidoPct;
+        // Na venda: comissão. Da venda ao distrato: o que o comprador paga. No distrato: devolução e custos.
+        for (let j = 0; j < m; j++) mais(mensal, ini + k + j, participacao * lancar(ini + k + j, pago / m, 0, j === 0 ? valor : 0, 0));
+        mais(mensal, ini + k + m, participacao * lancar(ini + k + m, 0, pago * (1 - dz.d.retencaoPct), 0, valor * dz.d.custoPct));
+        mais(distratosMes, ini + k + m, q);
+      });
+    }
   }
-  const series = [mensal, lotesMes, linhas.receita, linhas.imposto, linhas.comissao, linhas.taxaAdm, linhas.liquida];
-  for (let t = 0; t < mensal.length; t++) for (const v of series) v[t] ??= 0;
-  while (mensal.length && Math.abs(mensal[mensal.length - 1]) < 1e-6 && Math.abs(linhas.receita[mensal.length - 1]) < 1e-6) for (const v of series) v.pop();
-  const com = mensal.map((x, t) => (x > 1e-6 ? t : -1)).filter((t) => t >= 0);
-  const vend = lotesMes.map((x, t) => (x > 1e-9 ? t : -1)).filter((t) => t >= 0);
+  const series = [mensal, lotesMes, distratosMes, linhas.receita, linhas.devolucao, linhas.imposto, linhas.comissao, linhas.custoDistrato, linhas.taxaAdm, linhas.liquida];
+  const n = Math.max(...series.map((v) => v.length));
+  for (let t = 0; t < n; t++) for (const v of series) v[t] ??= 0;
+  const vazio = (t: number) => Math.abs(mensal[t]) < 1e-6 && Math.abs(linhas.receita[t]) < 1e-6 && Math.abs(linhas.devolucao[t]) < 1e-6 && lotesMes[t] < 1e-9 && distratosMes[t] < 1e-9;
+  while (mensal.length && vazio(mensal.length - 1)) for (const v of series) v.pop();
+  const comValor = mensal.map((x, t) => (x > 1e-6 ? t : -1)).filter((t) => t >= 0);
+  const vend = lotesMes.map((x, t) => (x > 1e-6 ? t : -1)).filter((t) => t >= 0);
+  // Com distratos, as revendas se arrastam em quantidades cada vez menores: o prazo de venda conta até 99% dos contratos.
+  // O último repasse, do mesmo jeito, conta até 99,5% do total a receber.
+  let fimVendas = vend.length ? vend[vend.length - 1] : 0;
+  let ultimoMes = comValor.length ? comValor[comValor.length - 1] : null;
+  if (dz && vend.length) {
+    const ate = (serie: number[], parte: number) => { const alvo = parte * soma(serie); let ac = 0; return serie.findIndex((x) => (ac += x) >= alvo - 1e-9); };
+    fimVendas = ate(lotesMes, 0.99);
+    if (ultimoMes !== null && soma(mensal) > 0) ultimoMes = ate(mensal, 0.995);
+  }
   return {
     mesBase: mesDeIndice(base), licenciamento: lic, mensal, lotesMes, total: soma(mensal), anual: porAno(mensal),
-    primeiroMes: com.length ? com[0] : null, ultimoMes: com.length ? com[com.length - 1] : null,
-    mesesDeVenda: vend.length ? vend[vend.length - 1] - vend[0] + 1 : 0,
+    primeiroMes: comValor.length ? comValor[0] : null, ultimoMes,
+    mesesDeVenda: vend.length ? fimVendas - vend[0] + 1 : 0,
     linhas,
     receita: soma(linhas.receita), imposto: soma(linhas.imposto), comissao: soma(linhas.comissao), taxaAdm: soma(linhas.taxaAdm), liquida: soma(linhas.liquida),
     participacao,
+    razaoVenda: dz ? dz.razao : 1, distratosMes, distratos: soma(distratosMes), devolucao: soma(linhas.devolucao), custoDistrato: soma(linhas.custoDistrato),
   };
 }
 

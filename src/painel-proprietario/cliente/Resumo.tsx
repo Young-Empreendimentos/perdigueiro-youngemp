@@ -69,6 +69,7 @@ export function Resumo({ c }: { c: Contexto }) {
       <p className="resumo-nota">
         Licenciamento estimado em {meses(lic)}; início das vendas previsto para {mes(lic)}.
         {comFinanceira && ` Deduções na permuta financeira: taxa de administração de ${pct2(p.deducoes.taxaAdm)}, comissão de venda de ${pct2(p.deducoes.comissao)} e impostos de ${pct2(impostoTotal(p.deducoes))} (${REGIME_CURTO[p.deducoes.regime]}).`}
+        {comFinanceira && p.distratos ? " A projeção considera distratos estimados: parte das vendas é desfeita e o lote é vendido de novo." : ""}
       </p>
 
       {sim && (

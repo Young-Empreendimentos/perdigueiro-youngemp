@@ -25,6 +25,20 @@ export interface CenarioVenda {
   vendasMes: number;
   vistaPct: number;                // parte das vendas paga à vista
   financiamentos: Financiamento[]; // até três tipos
+  /* Razão de venda: contratos assinados ÷ lotes (1,30 = vendeu 30% a mais do que os lotes, por causa dos distratos).
+     Só vale com os distratos ligados na proposta. Ausente ou 1 = sem distratos. */
+  razaoVenda?: number;
+}
+
+/* Distratos (opcional; desligado por padrão). Parte das vendas é desfeita, o lote volta ao estoque e é vendido de
+   novo. A quantidade vem da razão de venda de cada cenário; aqui fica o que acontece com cada contrato distratado. */
+export interface Distratos {
+  ativo?: boolean;            // no cadastro interno: ligado ou não. No pacote do proprietário só vai quando ligado.
+  mesesAteDistrato: number;   // da venda ao distrato
+  recebidoPct: number;        // recebido de um contrato distratado até o distrato, como parte do valor do lote
+  retencaoPct: number;        // parte do recebido que fica; o resto é devolvido ao comprador no distrato
+  custoPct: number;           // tabelionato, registro, leiloeiro etc., como parte do valor do lote, no mês do distrato
+  mesesAteRevenda: number;    // do distrato até o lote ser vendido de novo
 }
 
 export interface Fase {
@@ -114,6 +128,7 @@ export interface Proposta {
 
   fases: Fase[];
   cenarios: Record<Cenario, CenarioVenda>;
+  distratos: Distratos;        // opcional: só entra no cálculo e na página com `ativo`
   deducoes: Deducoes;
   cronograma: Etapa[];        // licenciamento, antes do início das vendas
   dataProposta: string;
@@ -154,6 +169,7 @@ export interface PacoteCliente {
   valorM2: Faixa;
   fases: Fase[];
   cenarios: Record<Cenario, CenarioVenda>;
+  distratos?: Distratos | null; // nulo ou ausente = sem distratos
   deducoes: Deducoes;
   cronograma: Etapa[];
   dataProposta: string;

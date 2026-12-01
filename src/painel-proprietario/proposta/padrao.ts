@@ -4,7 +4,7 @@
    Só o app interno importa este arquivo: nada daqui entra na página do proprietário. */
 import { OCULTAS_PADRAO } from "./blocos";
 import { ESQUEMA_ATUAL } from "./tipos";
-import type { Aderencia, CenarioVenda, Deducoes, Etapa, Institucional, Proposta, Regularizacao } from "./tipos";
+import type { Aderencia, Cenario, CenarioVenda, Deducoes, Distratos, Etapa, Institucional, Proposta, Regularizacao } from "./tipos";
 
 /* Cronograma de licenciamento da carta (tabela 6): 18 meses até o registro do parcelamento do solo. */
 export const CRONOGRAMA_PADRAO: Etapa[] = [
@@ -27,6 +27,20 @@ export const DEDUCOES_PADRAO: Deducoes = {
   regime: "presumido",
   retPct: 0.04,
   impostos: { pis: 0.0065, cofins: 0.03, csll: 0.0108, irpj: 0.012, irpjAdicional: 0.008 },
+};
+
+/* Distratos: desligados por padrão (decisão de Eduardo em 01/12/2026). Os números sugeridos vêm do histórico da
+   Young no espelho do Sienge, medido em 01/12/2026, e são ponto de partida, não regra:
+   - razão de venda (contratos ÷ lotes): Ilha dos Açores 1,50 em 6 anos; Aurora 1,14 em 2,6 anos; Parque Lorena I e
+     II, 1,04 e 1,09. Sobe com a idade do empreendimento.
+   - da venda ao distrato: desistência (63% dos casos), mediana de 8 meses; inadimplência (37%), 25 meses.
+   - recebido até o distrato: perto de 7% do valor do lote na desistência e 16% na inadimplência.
+   - lote distratado é revendido em cerca de 4 meses (mediana), por preço parecido.
+   - consolidação e leilão: perto de R$ 3 mil por processo.
+   A CONFIRMAR: a retenção (quanto do recebido é devolvido) não pôde ser medida; 85% é suposição. */
+export const RAZAO_DE_VENDA_PADRAO: Record<Cenario, number> = { pessimista: 1.5, realista: 1.3, otimista: 1.15 };
+export const DISTRATOS_PADRAO: Distratos = {
+  ativo: false, mesesAteDistrato: 18, recebidoPct: 0.1, retencaoPct: 0.85, custoPct: 0.015, mesesAteRevenda: 4,
 };
 
 /* Calculadora de aderência. Prazo, entrada, juros e comprometimento: os da seção 5 da carta.
@@ -135,7 +149,12 @@ export function propostaNova(): Proposta {
     tipo: "loteamento", permutaPct: 0, areaGlebaM2: 0,
     aproveitamento: faixaVazia(), tamanhoLote: faixaVazia(), valorM2: faixaVazia(),
     fases: [{ nome: "Fase única", parte: 1, mesesAposPrimeira: 0 }],
-    cenarios: { pessimista: cenarioVazio(), realista: cenarioVazio(), otimista: cenarioVazio() },
+    cenarios: {
+      pessimista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.pessimista },
+      realista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.realista },
+      otimista: { ...cenarioVazio(), razaoVenda: RAZAO_DE_VENDA_PADRAO.otimista },
+    },
+    distratos: { ...DISTRATOS_PADRAO },
     deducoes: structuredClone(DEDUCOES_PADRAO),
     cronograma: structuredClone(CRONOGRAMA_PADRAO),
     dataProposta: hoje(), validade: somarDias(hoje(), 30),
@@ -181,9 +200,9 @@ export function propostaDeExemplo(): Proposta {
     tamanhoLote: { ref: 250, min: 200, max: 360 },
     valorM2: { ref: 480, min: 380, max: 600 },
     cenarios: {
-      pessimista: { lancPct: 0.1, modoRitmo: "prazo", prazoMeses: 30, vendasMes: 0, vistaPct: 0.1, financiamentos: fin(0.1).map((f, i) => ({ ...f, pct: i ? 0.6 : 0.4 })) },
-      realista: { lancPct: 0.25, modoRitmo: "prazo", prazoMeses: 20, vendasMes: 0, vistaPct: 0.15, financiamentos: fin(0.1) },
-      otimista: { lancPct: 0.45, modoRitmo: "prazo", prazoMeses: 12, vendasMes: 0, vistaPct: 0.2, financiamentos: fin(0.3) },
+      pessimista: { razaoVenda: 1.5, lancPct: 0.1, modoRitmo: "prazo", prazoMeses: 30, vendasMes: 0, vistaPct: 0.1, financiamentos: fin(0.1).map((f, i) => ({ ...f, pct: i ? 0.6 : 0.4 })) },
+      realista: { razaoVenda: 1.3, lancPct: 0.25, modoRitmo: "prazo", prazoMeses: 20, vendasMes: 0, vistaPct: 0.15, financiamentos: fin(0.1) },
+      otimista: { razaoVenda: 1.15, lancPct: 0.45, modoRitmo: "prazo", prazoMeses: 12, vendasMes: 0, vistaPct: 0.2, financiamentos: fin(0.3) },
     },
     pesquisa: {
       nome: "Pesquisa de exemplo (fictícia)", data: "2026-11-01", origemId: null,

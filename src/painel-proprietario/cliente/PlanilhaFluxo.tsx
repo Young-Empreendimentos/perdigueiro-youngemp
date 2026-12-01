@@ -2,7 +2,7 @@
    empreendimento até a distribuição ao proprietário, por ano ou mês a mês. Tudo sai do PacoteCliente. */
 import { useMemo, useState } from "react";
 import { decimal, inteiro, meses, NOME_CENARIO, pct, pct2, reaisCurto } from "../formato";
-import { agrupar, fluxoFinanceira, impostoTotal, REGIME_CURTO, ritmo, type FluxoFinanceira } from "../proposta/calculo";
+import { agrupar, distratosDoCenario, fluxoFinanceira, impostoTotal, REGIME_CURTO, ritmo, type FluxoFinanceira } from "../proposta/calculo";
 import type { Ajustes, Cenario, CenarioVenda, PacoteCliente } from "../proposta/tipos";
 import { T } from "./edicao";
 import { Segmentado } from "./pecas";
@@ -10,12 +10,15 @@ import { Segmentado } from "./pecas";
 const CENARIOS: Cenario[] = ["pessimista", "realista", "otimista"];
 const soma = (v: number[]) => v.reduce((x, y) => x + y, 0);
 
-/* Uma frase com o essencial do cenário escolhido. */
-export function resumoDoCenario(v: CenarioVenda, lotes: number): string {
+/* Parte das vendas que é desfeita, para uma razão de venda (1,30 → 23%). */
+const fracaoDistratada = (razao: number) => 1 - 1 / razao;
+
+/* Uma frase com o essencial do cenário escolhido. `razao`: razão de venda, só quando a proposta considera distratos. */
+export function resumoDoCenario(v: CenarioVenda, lotes: number, razao: number | null = null): string {
   const r = ritmo(v, lotes);
   const partes = [`${pct(v.lancPct, 0)} dos lotes vendidos no lançamento`];
   if (v.lancPct < 1) partes.push(`o restante em ${meses(r.prazoMeses)}`);
-  return partes.join(", ") + `; ${pct(v.vistaPct, 0)} das vendas à vista.`;
+  return partes.join(", ") + `; ${pct(v.vistaPct, 0)} das vendas à vista` + (razao ? `; distratos estimados em ${pct(fracaoDistratada(razao), 0)} das vendas.` : ".");
 }
 
 /* Premissas dos três cenários, lado a lado, com o resultado de cada um. Fica recolhido: abre com um toque. */
@@ -23,6 +26,8 @@ export function PremissasCenarios({ p, a, lotes, cenario, venda, mexida, mes }: 
   p: PacoteCliente; a: Ajustes; lotes: number; cenario: Cenario; venda: CenarioVenda; mexida: boolean; mes: (t: number) => string;
 }) {
   const fluxos = useMemo(() => CENARIOS.map((k) => fluxoFinanceira(p, a, p.cenarios[k])), [p, a]);
+  const dz = (k: Cenario) => distratosDoCenario(p, p.cenarios[k]);
+  const comDistratos = CENARIOS.some((k) => dz(k));
   const maxFin = Math.max(...CENARIOS.map((k) => p.cenarios[k].financiamentos.filter((f) => f.pct > 0).length));
   const financiamento = (k: Cenario, i: number) => {
     const lista = p.cenarios[k].financiamentos.filter((f) => f.pct > 0);
@@ -45,7 +50,7 @@ export function PremissasCenarios({ p, a, lotes, cenario, venda, mexida, mes }: 
   return (
     <div className="premissas">
       <p className="premissas-resumo">
-        <strong>{NOME_CENARIO[cenario]}{mexida ? ", com a velocidade que você alterou" : ""}:</strong> {resumoDoCenario(venda, lotes)}
+        <strong>{NOME_CENARIO[cenario]}{mexida ? ", com a velocidade que você alterou" : ""}:</strong> {resumoDoCenario(venda, lotes, dz(cenario)?.razao ?? null)}
       </p>
       <details className="detalhe">
         <summary><T k="fluxo.premissas.titulo" /></summary>
@@ -68,12 +73,17 @@ export function PremissasCenarios({ p, a, lotes, cenario, venda, mexida, mes }: 
                   {CENARIOS.map((k) => <td key={k} className={k === cenario ? "escolhido" : ""}>{financiamento(k, i)}</td>)}
                 </tr>
               ))}
+              {comDistratos && linha("Distratos estimados", (k) => {
+                const x = dz(k);
+                return x ? <><strong>{pct(fracaoDistratada(x.razao), 0)}</strong><small>{decimal(x.razao * 100).replace(/,0$/, "")} contratos para cada 100 lotes</small></> : <span className="suave">—</span>;
+              }, "", "parte das vendas desfeita")}
               {linha("Total a receber", (_, i) => <strong>{reaisCurto(fluxos[i].total)}</strong>, "resultado", "em reais de hoje")}
               {linha("Último repasse", (_, i) => (fluxos[i].ultimoMes !== null ? mes(fluxos[i].ultimoMes as number) : "—"))}
             </tbody>
           </table>
         </div>
         <T k="fluxo.premissas.nota" como="p" className="rodape-tabela" />
+        {comDistratos && <T k="fluxo.distratos.nota" como="p" className="rodape-tabela" />}
       </details>
     </div>
   );
@@ -90,7 +100,8 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
   const d = useMemo(() => {
     const receita = corrigir(f.linhas.receita), imposto = corrigir(f.linhas.imposto), comissao = corrigir(f.linhas.comissao);
     const taxaAdm = corrigir(f.linhas.taxaAdm), liquida = corrigir(f.linhas.liquida), distribuicao = corrigir(f.mensal);
-    return { lotes: f.lotesMes, receita, imposto, comissao, taxaAdm, liquida, distribuicao };
+    const devolucao = corrigir(f.linhas.devolucao), custoDistrato = corrigir(f.linhas.custoDistrato);
+    return { lotes: f.lotesMes, distratos: f.distratosMes, receita, devolucao, imposto, comissao, custoDistrato, taxaAdm, liquida, distribuicao };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f, corrigido]);
 
@@ -117,6 +128,7 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
     );
   };
   const imp = impostoTotal(p.deducoes);
+  const comDistratos = f.razaoVenda > 1;   // só com os distratos ligados na proposta
 
   return (
     <>
@@ -134,10 +146,13 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
             </tr>
           </thead>
           <tbody>
-            {linha("Lotes vendidos", null, d.lotes, { qtd: true, classe: "leve" })}
+            {linha("Lotes vendidos", comDistratos ? "contratos assinados" : null, d.lotes, { qtd: true, classe: "leve" })}
+            {comDistratos && linha("Lotes distratados", "voltam ao estoque", d.distratos, { qtd: true, classe: "leve" })}
             {linha("Receita total", "recebido dos compradores, com os juros", d.receita, { classe: "forte" })}
+            {comDistratos && linha("(−) Devoluções de distratos", "parte devolvida a quem desistiu", d.devolucao, { negativo: true })}
             {linha("(−) Impostos", `${pct2(imp)} do recebido, ${REGIME_CURTO[p.deducoes.regime]}`, d.imposto, { negativo: true })}
             {linha("(−) Comissão de venda", `${pct2(p.deducoes.comissao)} do valor do lote, na venda`, d.comissao, { negativo: true })}
+            {comDistratos && linha("(−) Custos de distratos", "tabelionato, registro e leilão", d.custoDistrato, { negativo: true })}
             {linha("(−) Taxa de administração", pct2(p.deducoes.taxaAdm), d.taxaAdm, { negativo: true })}
             {linha("(=) Receita líquida", null, d.liquida, { classe: "forte" })}
             <tr className="leve">
@@ -159,6 +174,7 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
         {inicioMes > 0 ? `Sem movimento antes de ${mes(inicioMes)}: é o período de licenciamento. ` : ""}
         {periodo === "ano" ? "Os anos são contados a partir da data da proposta." : ""}
       </p>
+      {comDistratos && <T k="fluxo.distratos.nota" como="p" className="rodape-tabela" />}
     </>
   );
 }
