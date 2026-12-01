@@ -33,7 +33,7 @@ type TipoFilter = "all" | "compra" | "parceria" | "mista";
 
 export default function Propostas() {
   const { propostas, isLoading } = usePropostas();
-  const { cidades } = useCidades();
+  const { cidades = [] } = useCidades(); // vazio enquanto carrega: abrir /propostas direto pelo endereço quebrava a tela
   const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
