@@ -5,12 +5,15 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PacoteCliente } from "../proposta/tipos";
-import { identificadorDoEndereco } from "../rotas";
+import { enderecoNoSiteDaProposta, identificadorDoEndereco } from "../rotas";
 import { Pagina, type EdicaoDaPrevia } from "./Pagina";
 import { Porta } from "./Porta";
 import "./cliente.css";
 
-const parte = identificadorDoEndereco(window.location.search);
+const parte = identificadorDoEndereco(window.location.search, window.location.pathname);
+// Link antigo, no endereço do sistema: leva ao site da proposta, que é o endereço que o proprietário deve ver.
+const novo = enderecoNoSiteDaProposta(window.location.origin, parte, window.parent !== window);
+if (novo) window.location.replace(novo);
 /* Prévia: o painel abre esta página numa moldura e entrega o pacote por mensagem (mesma origem). Nada vai no endereço.
    Com `editavel`, a prévia deixa ocultar blocos e alterar textos, e avisa cada mudança ao painel, que é quem grava. */
 const previa = parte === "_previa" && window.parent !== window;
