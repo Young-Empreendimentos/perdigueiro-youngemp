@@ -63,7 +63,7 @@ São três peças:
 
 ## Endereço da proposta (pedido de Eduardo em 02/12/2026)
 
-O link do proprietário não deve mostrar o nome do sistema interno. A proposta abre em `proposta.youngempreendimentos.com.br`, servido pelo repositório `Young-Empreendimentos/proposta`, que tem só uma página fixa; o programa é carregado daqui, por `p/carregar.js` (gerado no build). Explicação e manutenção em `proposta-site/LEIA-ME.md`. Enquanto o DNS do subdomínio não existir, o painel continua gerando o link antigo (`/p/?…`).
+O link do proprietário não deve mostrar o nome do sistema interno. A proposta abre em `proposta.youngempreendimentos.com.br`, servido pelo repositório `Young-Empreendimentos/proposta`, que tem só uma página fixa; o programa é carregado daqui, por `p/carregar.js` (gerado no build). Explicação e manutenção em `proposta-site/LEIA-ME.md`. O painel gera o link no endereço novo (`rotas.ts`, `linkDoProprietario`); quem abrir o endereço antigo (`/p/?…`) é levado ao novo. A prévia do painel continua usando a página de dentro do sistema.
 
 ## Pastas
 
