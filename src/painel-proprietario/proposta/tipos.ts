@@ -58,8 +58,10 @@ export interface Deducoes { taxaAdm: number; comissao: number; regime: RegimeTri
   outras?: OutraDeducao[];
 }
 /* Uma dedução personalizada. Base "venda": percentual do valor dos lotes vendidos (o VGV), no mês da venda.
-   Base "recebido": percentual do que os compradores pagam, mês a mês. */
-export interface OutraDeducao { nome: string; pct: number; base: "venda" | "recebido" }
+   Base "recebido": percentual do que os compradores pagam, mês a mês.
+   Sem percentual (pct nulo): a dedução consta nas condições da proposta, para o proprietário saber que existe, mas
+   não desconta nada nas projeções, porque o valor é incerto (por exemplo, IPTU dos lotes em estoque). */
+export interface OutraDeducao { nome: string; pct: number | null; base: "venda" | "recebido" }
 
 export interface Etapa { nome: string; meses: number }
 

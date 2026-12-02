@@ -2,8 +2,8 @@
    empreendimento até a distribuição ao proprietário, por ano ou mês a mês. Tudo sai do PacoteCliente.
    Todos os rótulos são textos editáveis (proposta/textos.ts). */
 import { useMemo, useState, type ReactNode } from "react";
-import { decimal, inteiro, meses, pct, pct2, reaisCurto } from "../formato";
-import { agrupar, distratosDoCenario, fluxoFinanceira, impostoTotal, outrasDeducoes, REGIME_CURTO, ritmo, type FluxoFinanceira } from "../proposta/calculo";
+import { decimal, enumerar, inteiro, meses, pct, pct2, reaisCurto } from "../formato";
+import { agrupar, deducoesSemPercentual, distratosDoCenario, fluxoFinanceira, impostoTotal, outrasDeducoes, REGIME_CURTO, ritmo, type FluxoFinanceira } from "../proposta/calculo";
 import type { Ajustes, Cenario, CenarioVenda, PacoteCliente } from "../proposta/tipos";
 import { T, useTexto } from "./edicao";
 import { Segmentado } from "./pecas";
@@ -131,6 +131,7 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
   };
   const comDistratos = f.razaoVenda > 1;   // só com os distratos ligados na proposta
   const extras = outrasDeducoes(p.deducoes);
+  const semPercentual = deducoesSemPercentual(p.deducoes);
 
   return (
     <>
@@ -184,6 +185,7 @@ export function PlanilhaFluxo({ p, f, corrigir, corrigido, mes }: {
         {periodo === "ano" && <T k="fluxo.planilha.anos" />}
       </p>
       {comDistratos && <T k="fluxo.distratos.nota" como="p" className="rodape-tabela" />}
+      {semPercentual.length > 0 && <T k="fluxo.planilha.nao-incluidas" como="p" className="rodape-tabela" v={{ nomes: enumerar(semPercentual.map((o) => o.nome)) }} />}
     </>
   );
 }

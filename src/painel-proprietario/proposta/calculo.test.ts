@@ -6,8 +6,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BLOCOS, limparOcultas, visivel } from "./blocos";
 import {
-  aderencia, agrupar, comLancamento, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
-  mesesLicenciamento, porAno, produto, referencia, ritmo, termometro, valorDoLote, vendasComDistratos,
+  aderencia, agrupar, comLancamento, deducoesSemPercentual, comRitmo, corrigirPeloIpca, custosDeObra, fluxoFinanceira, impostoTotal, jurosMensal, limitesDeVelocidade,
+  mesesLicenciamento, outrasDeducoes, porAno, produto, referencia, ritmo, termometro, valorDoLote, vendasComDistratos,
 } from "./calculo";
 import { margemInterna } from "./interno";
 import { ADERENCIA_PADRAO, CRONOGRAMA_PADRAO, DEDUCOES_PADRAO, DISTRATOS_PADRAO, INSTITUCIONAL_PADRAO, propostaDeExemplo, propostaNova } from "./padrao";
@@ -188,6 +188,21 @@ describe("outras deduções (marketing e personalizadas)", () => {
     expect(pacote.deducoes.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }, { nome: "Fundo de obras", pct: 0.01, base: "recebido" }]);
     expect(fluxoFinanceira(pacote, referencia(pacote), pacote.cenarios.realista).total).toBeCloseTo(f.total, 6);
     expect(pendencias(q)).toContain("Deduções: nome de cada dedução com percentual");
+  });
+  it("dedução sem percentual: consta para o proprietário e não desconta nada", () => {
+    const q: Proposta = { ...p, deducoes: { ...p.deducoes, outras: [{ nome: "Marketing", pct: 0.03, base: "venda" }, { nome: "IPTU dos lotes em estoque", pct: null, base: "venda" }, { nome: "", pct: null, base: "venda" }] } };
+    const com = fluxoFinanceira(q, a, q.cenarios.realista), ref = fluxoFinanceira(p, a, p.cenarios.realista);
+    expect(com.total).toBeCloseTo(ref.total, 6);                 // igual a só com o marketing
+    expect(com.outras.length).toBe(1);
+    expect(outrasDeducoes(q.deducoes).map((o) => o.nome)).toEqual(["Marketing"]);
+    expect(deducoesSemPercentual(q.deducoes).map((o) => o.nome)).toEqual(["IPTU dos lotes em estoque"]);
+    const pacote = montarPacote(q, INSTITUCIONAL_PADRAO);
+    expect(pacote.deducoes.outras).toEqual([{ nome: "Marketing", pct: 0.03, base: "venda" }, { nome: "IPTU dos lotes em estoque", pct: null, base: "venda" }]);
+    expect(fluxoFinanceira(pacote, referencia(pacote), pacote.cenarios.realista).total).toBeCloseTo(ref.total, 6);
+    expect(pendencias(q)).toContain("Deduções: nome de cada dedução com percentual");   // a linha sem nome
+    expect(pendencias({ ...q, deducoes: { ...q.deducoes, outras: q.deducoes.outras!.slice(0, 2) } })).toEqual([]);
+    // gravado e lido de volta, continua sem percentual
+    expect(normalizarPainel(JSON.parse(JSON.stringify(q))).deducoes.outras![1]).toEqual({ nome: "IPTU dos lotes em estoque", pct: null, base: "venda" });
   });
   it("com distratos, o marketing continua somando 3% do VGV: a venda desfeita não conta", () => {
     const q: Proposta = { ...p, distratos: { ...DISTRATOS_PADRAO, ativo: true } };

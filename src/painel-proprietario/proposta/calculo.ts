@@ -24,8 +24,10 @@ const soma = (v: number[]) => v.reduce((a, b) => a + b, 0);
 export const somaDosImpostos = (i: Impostos) => i.pis + i.cofins + i.csll + i.irpj + i.irpjAdicional;
 /* Imposto sobre o recebido: no RET, a alíquota única; no lucro presumido, a soma da composição. */
 export const impostoTotal = (d: Deducoes) => (d.regime === "ret" ? d.retPct : somaDosImpostos(d.impostos));
-/* As outras deduções que valem: com nome e percentual maior que zero. */
-export const outrasDeducoes = (d: Deducoes): OutraDeducao[] => (d.outras ?? []).filter((o) => o.pct > 0 && o.nome.trim() !== "");
+/* As outras deduções que entram na conta: com nome e percentual maior que zero. */
+export const outrasDeducoes = (d: Deducoes): OutraDeducao[] => (d.outras ?? []).filter((o) => o.pct !== null && o.pct > 0 && o.nome.trim() !== "");
+/* As que só constam nas condições: com nome e sem percentual. Não descontam nada nas projeções. */
+export const deducoesSemPercentual = (d: Deducoes): OutraDeducao[] => (d.outras ?? []).filter((o) => o.pct === null && o.nome.trim() !== "");
 export const NOME_REGIME = { presumido: "Lucro presumido", ret: "RET (Regime Especial de Tributação)" } as const;
 /* Para o meio de uma frase ou entre parênteses. */
 export const REGIME_CURTO = { presumido: "lucro presumido", ret: "RET" } as const;
@@ -199,7 +201,7 @@ export function fluxoFinanceira(p: BaseCalculo, a: Ajustes, c: CenarioVenda): Fl
   const lancar = (t: number, rec: number, dev: number, comissionado: number, custo: number, vgv: number) => {
     const i = (rec - dev) * imp, c0 = comissionado * com;
     let o = 0;
-    extras.forEach((x, n) => { const v = (x.base === "venda" ? vgv : rec - dev) * x.pct; mais(linhas.outras[n], t, v); o += v; });
+    extras.forEach((x, n) => { const v = (x.base === "venda" ? vgv : rec - dev) * (x.pct ?? 0); mais(linhas.outras[n], t, v); o += v; });
     const tx = (rec - dev - i - c0 - custo - o) * adm;
     mais(linhas.receita, t, rec);
     mais(linhas.devolucao, t, dev);
