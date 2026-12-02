@@ -41,6 +41,7 @@ São três peças:
 - Texto solto no código da página não entra mais: usar `<T k="…">` (editável com clique na prévia) ou `useTexto()` (rótulo de botão, régua ou atributo). Um teste confere que toda chave usada existe no cadastro.
 - **Outras deduções** (`deducoes.outras`): lista livre, cada uma com nome, percentual e base (valor da venda, no mês da venda, ou recebido, mês a mês). Entram antes da taxa de administração. O padrão traz **Marketing, 3% sobre o VGV**; painel gravado sem a lista ganha esse padrão ao ser lido. Aparecem nas condições e na planilha do fluxo.
 - Na planilha, as linhas se chamam "Participação" e "(=) Distribuição".
+- **Dedução sem percentual** (pedido de Eduardo em 02/12/2026): na lista de outras deduções, marcar "Sem %" grava `pct: null`. A dedução consta nas condições ("a apurar", com nota) e no rodapé da planilha, e **não desconta nada nas projeções**. Serve para o que é incerto, como o IPTU dos lotes em estoque.
 
 ## Distratos (opcional; pedido de Eduardo em 01/12/2026)
 

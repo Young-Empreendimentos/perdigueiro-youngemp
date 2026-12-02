@@ -1,7 +1,7 @@
 /* Condições da proposta: validade, estruturas jurídicas, deduções, comercialização, assessoria tributária e avisos.
    Os textos padrão vêm da carta-proposta modelo de novos negócios (ver proposta/textos.ts). */
 import { dataBr, pct, pct2 } from "../../formato";
-import { impostoTotal, NOME_REGIME, outrasDeducoes } from "../../proposta/calculo";
+import { deducoesSemPercentual, impostoTotal, NOME_REGIME, outrasDeducoes } from "../../proposta/calculo";
 import type { PacoteCliente } from "../../proposta/tipos";
 import { Bloco, T } from "../edicao";
 import { Secao } from "../pecas";
@@ -9,6 +9,7 @@ import { Secao } from "../pecas";
 export function Condicoes({ p }: { p: PacoteCliente }) {
   const i = p.deducoes.impostos;
   const ret = p.deducoes.regime === "ret";
+  const semPercentual = deducoesSemPercentual(p.deducoes);
   const maiorPrazo = Math.max(0, ...p.cenarios.realista.financiamentos.map((f) => f.parcelas));
   const juros = Math.max(0, ...p.cenarios.realista.financiamentos.map((f) => f.jurosAno));
   return (
@@ -48,6 +49,12 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
                   <td className="num">{pct2(o.pct)}</td>
                 </tr>
               ))}
+              {semPercentual.map((o, k) => (
+                <tr key={"sem" + k}>
+                  <T k="condicoes.deducoes.linha.outra.sem-percentual" como="td" v={{ nome: o.nome }} />
+                  <T k="condicoes.deducoes.sem-percentual" como="td" className="num" />
+                </tr>
+              ))}
               <tr className="total"><td><T k="condicoes.deducoes.linha.impostos" v={{ regime: NOME_REGIME[p.deducoes.regime] }} />{ret ? "" : "¹"}</td><td className="num">{pct2(impostoTotal(p.deducoes))}</td></tr>
               {!ret && (
                 <>
@@ -64,6 +71,7 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
         {ret
           ? <T k="condicoes.deducoes.nota-ret" como="p" className="rodape-tabela" />
           : i.irpjAdicional > 0 && <p className="rodape-tabela">¹ <T k="condicoes.deducoes.nota-adicional" /></p>}
+        {semPercentual.length > 0 && <p className="rodape-tabela">² <T k="condicoes.deducoes.nota-sem-percentual" /></p>}
       </Bloco>
 
       <Bloco id="condicoes.comercializacao" className="bloco prosa">

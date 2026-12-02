@@ -3,7 +3,7 @@
    Young; o que o proprietário simulou aparece à parte, marcado como simulação, com ressalva. */
 import { codigoDaProposta, dataBr, hectares, hojeIso, inteiro, m2, meses, mesCurto, NOME_CENARIO, pct, pct2, reais } from "../formato";
 import { indiceMes, mesDeIndice } from "../motor/motor";
-import { fluxoFinanceira, impostoTotal, mesesLicenciamento, outrasDeducoes, referencia, REGIME_CURTO, ritmo } from "../proposta/calculo";
+import { deducoesSemPercentual, fluxoFinanceira, impostoTotal, mesesLicenciamento, outrasDeducoes, referencia, REGIME_CURTO, ritmo } from "../proposta/calculo";
 import type { Contexto } from "./contexto";
 import { Logo } from "./pecas";
 
@@ -68,7 +68,7 @@ export function Resumo({ c }: { c: Contexto }) {
       )}
       <p className="resumo-nota">
         Licenciamento estimado em {meses(lic)}; início das vendas previsto para {mes(lic)}.
-        {comFinanceira && ` Deduções na permuta financeira: taxa de administração de ${pct2(p.deducoes.taxaAdm)}, comissão de venda de ${pct2(p.deducoes.comissao)}, impostos de ${pct2(impostoTotal(p.deducoes))} (${REGIME_CURTO[p.deducoes.regime]})${outrasDeducoes(p.deducoes).map((o) => `, ${o.nome.toLowerCase()} de ${pct2(o.pct)} ${o.base === "venda" ? "do valor da venda" : "do recebido"}`).join("")}.`}
+        {comFinanceira && ` Deduções na permuta financeira: taxa de administração de ${pct2(p.deducoes.taxaAdm)}, comissão de venda de ${pct2(p.deducoes.comissao)}, impostos de ${pct2(impostoTotal(p.deducoes))} (${REGIME_CURTO[p.deducoes.regime]})${outrasDeducoes(p.deducoes).map((o) => `, ${o.nome.toLowerCase()} de ${pct2(o.pct ?? 0)} ${o.base === "venda" ? "do valor da venda" : "do recebido"}`).join("")}.${deducoesSemPercentual(p.deducoes).length ? ` Sem percentual definido e fora destas projeções: ${deducoesSemPercentual(p.deducoes).map((o) => o.nome.toLowerCase()).join(", ")}.` : ""}`}
         {comFinanceira && p.distratos ? " A projeção considera distratos estimados: parte das vendas é desfeita e o lote é vendido de novo." : ""}
       </p>
 

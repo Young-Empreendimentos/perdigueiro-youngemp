@@ -286,22 +286,29 @@ export function AbaDeducoes({ p, set }: PropsAba) {
         </p>
       </Bloco>
       <Bloco
-        titulo="Outras deduções" nota="Linhas livres da permuta financeira, descontadas antes da taxa de administração. O proprietário vê cada uma nas condições e na planilha do fluxo. Padrão: marketing, 3% sobre o VGV."
+        titulo="Outras deduções" nota='Linhas livres da permuta financeira, descontadas antes da taxa de administração. O proprietário vê cada uma nas condições e na planilha do fluxo. Padrão: marketing, 3% sobre o VGV. Marque "Sem %" quando o valor é incerto (IPTU dos lotes em estoque, por exemplo): a dedução consta nas condições, com a nota de que não está nas projeções, e não desconta nada no cálculo.'
         acoes={<Incluir onClick={() => set({ deducoes: { ...p.deducoes, outras: [...(p.deducoes.outras ?? []), { nome: "", pct: 0, base: "venda" }] } })}>Dedução</Incluir>}
       >
         {!(p.deducoes.outras ?? []).length ? (
           <p className="text-sm text-muted-foreground">Nenhuma: só impostos, comissão e taxa de administração.</p>
         ) : (
           <div className="space-y-2">
-            <div className="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[1.2fr_130px_1.4fr_36px]"><span>Nome (como o proprietário vê)</span><span>Percentual</span><span>Sobre o quê</span><span /></div>
+            <div className="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[1.2fr_90px_130px_1.4fr_36px]"><span>Nome (como o proprietário vê)</span><span>Sem %</span><span>Percentual</span><span>Sobre o quê</span><span /></div>
             {(p.deducoes.outras ?? []).map((o, k) => {
               const mudarLinha = (parte: Partial<typeof o>) => set({ deducoes: { ...p.deducoes, outras: (p.deducoes.outras ?? []).map((x, j) => (j === k ? { ...x, ...parte } : x)) } });
               return (
-                <div className="grid items-center gap-2 sm:grid-cols-[1.2fr_130px_1.4fr_36px]" key={k}>
+                <div className="grid items-center gap-2 sm:grid-cols-[1.2fr_90px_130px_1.4fr_36px]" key={k}>
                   <Texto valor={o.nome} onChange={(v) => mudarLinha({ nome: v })} placeholder="Marketing" rotulo="Nome da dedução" />
-                  <Num valor={o.pct} unidade="pct" onChange={(v) => mudarLinha({ pct: v })} rotulo="Percentual" />
-                  <Selecao<"venda" | "recebido"> valor={o.base} rotulo="Base da dedução" onChange={(v) => mudarLinha({ base: v })}
-                    opcoes={[{ id: "venda", nome: "Valor da venda (VGV), no mês da venda" }, { id: "recebido", nome: "Recebido dos compradores, mês a mês" }]} />
+                  <Marcar marcado={o.pct === null} onChange={(v) => mudarLinha({ pct: v ? null : 0 })}>Sem %</Marcar>
+                  {o.pct === null ? (
+                    <p className="text-sm text-muted-foreground sm:col-span-2">Só consta nas condições; não desconta nas projeções.</p>
+                  ) : (
+                    <>
+                      <Num valor={o.pct} unidade="pct" onChange={(v) => mudarLinha({ pct: v })} rotulo="Percentual" />
+                      <Selecao<"venda" | "recebido"> valor={o.base} rotulo="Base da dedução" onChange={(v) => mudarLinha({ base: v })}
+                        opcoes={[{ id: "venda", nome: "Valor da venda (VGV), no mês da venda" }, { id: "recebido", nome: "Recebido dos compradores, mês a mês" }]} />
+                    </>
+                  )}
                   <Excluir rotulo="Excluir dedução" onClick={() => set({ deducoes: { ...p.deducoes, outras: (p.deducoes.outras ?? []).filter((_, j) => j !== k) } })} />
                 </div>
               );
