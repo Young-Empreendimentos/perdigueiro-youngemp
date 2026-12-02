@@ -17,6 +17,10 @@ export const TEXTOS: DefTexto[] = [
   { chave: "quem-somos.lancamentos.titulo", secao: "Quem somos", rotulo: "Vendas no lançamento: título", padrao: "Vendas no lançamento" },
   { chave: "quem-somos.lancamentos.texto", secao: "Quem somos", rotulo: "Vendas no lançamento: texto", padrao: "Lotes vendidos em até 30 dias depois do evento de lançamento de cada empreendimento." },
   { chave: "quem-somos.portfolio.titulo", secao: "Quem somos", rotulo: "Empreendimentos: título", padrao: "Empreendimentos" },
+  { chave: "quem-somos.portfolio.link", secao: "Quem somos", rotulo: "Empreendimentos: link para o Google Maps", padrao: "Ver no mapa" },
+  { chave: "quem-somos.mapa.titulo", secao: "Quem somos", rotulo: "Mapa dos empreendimentos: título", padrao: "Onde estão os nossos empreendimentos" },
+  { chave: "quem-somos.mapa.texto", secao: "Quem somos", rotulo: "Mapa dos empreendimentos: texto", padrao: "Cada ponto é um empreendimento da Young no Rio Grande do Sul. Toque no ponto para ver o nome." },
+  { chave: "quem-somos.mapa.erro", secao: "Quem somos", rotulo: "Mapa dos empreendimentos: quando não carrega", padrao: "Não foi possível carregar o mapa agora." },
 
   { chave: "proposta.titulo", secao: "A proposta", rotulo: "Título", padrao: "A proposta" },
   { chave: "proposta.resumo", secao: "A proposta", rotulo: "Resumo", padrao: "Desenvolver um {tipo} na sua área, com pagamento por permuta: {permuta} do empreendimento para o proprietário." },

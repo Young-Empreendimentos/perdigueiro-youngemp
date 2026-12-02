@@ -93,7 +93,9 @@ export interface Regularizacao { item: string; situacao: SituacaoRegularizacao; 
 export type TipoEmpreendimento = "loteamento" | "condominio";
 
 export interface Lancamento { ano: number; nome: string; cidade: string; lotes: number; vendasLancamento: number; video: string }
-export interface Empreendimento { nome: string; cidade: string; foto: string } // foto: endereço público da imagem (aérea), ou vazio
+/* foto: endereço público da imagem (aérea), ou vazio. mapa: link do Google Maps do empreendimento, ou vazio.
+   lat e lng: lidos do link (ou digitados), para o mapa dos empreendimentos no estado; nulos = fora do mapa. */
+export interface Empreendimento { nome: string; cidade: string; foto: string; mapa: string; lat: number | null; lng: number | null }
 export interface Indicador { valor: string; rotulo: string }
 
 /* Padrão das propostas: vale para todas, e só administradores alteram (tela "Padrão do painel").

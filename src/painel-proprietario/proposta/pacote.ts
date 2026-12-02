@@ -5,6 +5,7 @@
    Bloco oculto não manda o dado: se "Vendas no lançamento" está oculto, a tabela de lançamentos não vai no pacote.
    A exceção é a prévia (completo = true), que precisa de tudo para o bloco poder ser mostrado de novo com um clique. */
 import { limparOcultas, visivel } from "./blocos";
+import { linkSeguro } from "./mapa-link";
 import { juntarTextos } from "./textos";
 import type { Institucional, PacoteCliente, Proposta } from "./tipos";
 
@@ -94,7 +95,13 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
       lancamentos: ve("quem-somos.lancamentos")
         ? inst.lancamentos.map((l) => ({ ano: l.ano, nome: l.nome, cidade: l.cidade, lotes: l.lotes, vendasLancamento: l.vendasLancamento, video: l.video }))
         : [],
-      portfolio: ve("quem-somos.portfolio") ? inst.portfolio.map((e) => ({ nome: e.nome, cidade: e.cidade, foto: e.foto })) : [],
+      // O link só vai se for do Google Maps; as coordenadas, só com o mapa dos empreendimentos visível.
+      portfolio: ve("quem-somos.portfolio")
+        ? inst.portfolio.map((e) => ({
+            nome: e.nome, cidade: e.cidade, foto: e.foto, mapa: linkSeguro(e.mapa ?? ""),
+            lat: ve("quem-somos.mapa") ? e.lat ?? null : null, lng: ve("quem-somos.mapa") ? e.lng ?? null : null,
+          }))
+        : [],
       cidades: ve("quem-somos.apresentacao") ? [...inst.cidades] : [],
     },
     ocultas,

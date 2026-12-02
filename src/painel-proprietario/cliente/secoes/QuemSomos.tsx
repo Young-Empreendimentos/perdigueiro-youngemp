@@ -1,12 +1,15 @@
-import { Play } from "lucide-react";
+import { MapPin, Play } from "lucide-react";
 import { enumerar, inteiro, pct } from "../../formato";
 import type { PacoteCliente } from "../../proposta/tipos";
 import { Bloco, T, useTexto } from "../edicao";
+import { MapaEmpreendimentos } from "../MapaEmpreendimentos";
 import { Secao } from "../pecas";
 
 export function QuemSomos({ p }: { p: PacoteCliente }) {
   const i = p.institucional;
   const tx = useTexto();
+  const noMapa = i.portfolio.filter((e) => typeof e.lat === "number" && typeof e.lng === "number")
+    .map((e) => ({ nome: e.nome, cidade: e.cidade, lat: e.lat as number, lng: e.lng as number, link: e.mapa ?? "" }));
   return (
     <Secao id="quem-somos" numero="01">
       <div className="duas-colunas">
@@ -79,10 +82,19 @@ export function QuemSomos({ p }: { p: PacoteCliente }) {
                 <div>
                   <strong>{e.nome}</strong>
                   {e.cidade && <span>{e.cidade}</span>}
+                  {e.mapa && <a className="portfolio-link" href={e.mapa} target="_blank" rel="noopener noreferrer"><MapPin size={13} aria-hidden="true" /> {tx("quem-somos.portfolio.link")}</a>}
                 </div>
               </li>
             ))}
           </ul>
+        </Bloco>
+      )}
+
+      {noMapa.length > 0 && (
+        <Bloco id="quem-somos.mapa" className="bloco">
+          <T k="quem-somos.mapa.titulo" como="h3" />
+          <T k="quem-somos.mapa.texto" como="p" className="suave" />
+          <MapaEmpreendimentos pontos={noMapa} />
         </Bloco>
       )}
     </Secao>

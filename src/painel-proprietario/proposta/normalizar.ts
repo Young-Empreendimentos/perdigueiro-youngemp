@@ -97,7 +97,11 @@ export function normalizarInstitucional(bruto: unknown): Institucional {
     seloGptw: typeof b.seloGptw === "boolean" ? b.seloGptw : p.seloGptw,
     seloGptwImagem: typeof b.seloGptwImagem === "string" ? b.seloGptwImagem : "",
     lancamentos: Array.isArray(b.lancamentos) ? b.lancamentos : structuredClone(p.lancamentos),
-    portfolio: (Array.isArray(b.portfolio) ? b.portfolio : p.portfolio).map((e: any) => ({ nome: e?.nome ?? "", cidade: e?.cidade ?? "", foto: typeof e?.foto === "string" ? e.foto : "" })),
+    portfolio: (Array.isArray(b.portfolio) ? b.portfolio : p.portfolio).map((e: any) => ({
+      nome: e?.nome ?? "", cidade: e?.cidade ?? "", foto: typeof e?.foto === "string" ? e.foto : "",
+      mapa: typeof e?.mapa === "string" ? e.mapa : "",
+      lat: typeof e?.lat === "number" ? e.lat : null, lng: typeof e?.lng === "number" ? e.lng : null,
+    })),
     cidades: Array.isArray(b.cidades) ? b.cidades : [...p.cidades],
     textos: juntarTextos(b.textos),
     ocultas: Array.isArray(b.ocultas) ? limparOcultas(b.ocultas) : [...OCULTAS_PADRAO],
