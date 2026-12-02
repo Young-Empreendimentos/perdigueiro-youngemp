@@ -33,3 +33,8 @@ verify_jwt = false
 # A funcao confere a senha no banco (perdigueiro.proposta_painel_abrir) com a service role.
 [functions.proposta-abrir]
 verify_jwt = false
+
+# Abre link curto do Google Maps (maps.app.goo.gl) e devolve o endereco completo, para a tela "Padrao do painel"
+# tirar a latitude e a longitude de cada empreendimento. So para usuario logado; so segue enderecos do Google Maps.
+[functions.mapa-link]
+verify_jwt = true

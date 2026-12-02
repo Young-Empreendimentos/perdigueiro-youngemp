@@ -11,6 +11,7 @@ import {
 } from "./calculo";
 import { margemInterna } from "./interno";
 import { ADERENCIA_PADRAO, CRONOGRAMA_PADRAO, DEDUCOES_PADRAO, DISTRATOS_PADRAO, INSTITUCIONAL_PADRAO, propostaDeExemplo, propostaNova } from "./padrao";
+import { coordenadasDoLink, linkCurto, linkDoGoogleMaps, linkSeguro } from "./mapa-link";
 import { normalizarInstitucional, normalizarPainel } from "./normalizar";
 import { montarPacote, pendencias } from "./pacote";
 import { juntarTextos, molde, preencher, TEXTOS, textoPadrao } from "./textos";
@@ -506,6 +507,52 @@ describe("seções e textos", () => {
   });
 });
 
+describe("localização dos empreendimentos pelo link do Google Maps", () => {
+  it("lê as coordenadas dos formatos de link que o Google Maps gera", () => {
+    // lugar aberto no computador: vale o ponto do lugar (!3d!4d), não o centro da tela (@)
+    expect(coordenadasDoLink("https://www.google.com/maps/place/Lugar+de+Exemplo/@-29.8312,-50.5301,15z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d-29.8401234!4d-50.5198765!16s"))
+      .toEqual({ lat: -29.840123, lng: -50.519876 });
+    expect(coordenadasDoLink("https://www.google.com/maps/@-30.0346,-51.2177,12z")).toEqual({ lat: -30.0346, lng: -51.2177 });
+    expect(coordenadasDoLink("https://www.google.com/maps?q=-29.7833,-55.7919")).toEqual({ lat: -29.7833, lng: -55.7919 });
+    expect(coordenadasDoLink("https://maps.google.com/?q=-28.6436%2C-53.6062&z=14")).toEqual({ lat: -28.6436, lng: -53.6062 });
+    expect(coordenadasDoLink("https://www.google.com/maps/search/?api=1&query=-28.66,-56.0044")).toEqual({ lat: -28.66, lng: -56.0044 });
+    expect(coordenadasDoLink("https://www.google.com/maps/place/-30.8908,-55.5328")).toEqual({ lat: -30.8908, lng: -55.5328 });
+  });
+  it("link sem coordenadas, ou com números impossíveis, não localiza", () => {
+    expect(coordenadasDoLink("https://maps.app.goo.gl/AbCdEf123")).toBeNull();
+    expect(coordenadasDoLink("https://www.google.com/maps/place/Lugar+de+Exemplo/data=!4m2!3m1!1s0x0:0x0")).toBeNull();
+    expect(coordenadasDoLink("https://www.google.com/maps/@-130.5,-51.2,12z")).toBeNull();
+    expect(coordenadasDoLink("")).toBeNull();
+  });
+  it("só aceita link do Google Maps, em https", () => {
+    expect(linkDoGoogleMaps("https://maps.app.goo.gl/AbCdEf123")).toBe(true);
+    expect(linkCurto("https://maps.app.goo.gl/AbCdEf123")).toBe(true);
+    expect(linkCurto("https://www.google.com/maps/@-30,-51,12z")).toBe(false);
+    expect(linkDoGoogleMaps("https://www.google.com.br/maps/place/x")).toBe(true);
+    expect(linkDoGoogleMaps("http://www.google.com/maps")).toBe(false);
+    expect(linkDoGoogleMaps("https://google.com.exemplo.net/maps")).toBe(false);
+    expect(linkDoGoogleMaps("javascript:alert(1)")).toBe(false);
+    expect(linkSeguro("https://exemplo.net/qualquer")).toBe("");
+  });
+  it("o pacote leva o link e as coordenadas; com o mapa oculto, as coordenadas não vão; link de outro site não vai", () => {
+    const inst = { ...INSTITUCIONAL_PADRAO, portfolio: [
+      { nome: "Empreendimento A", cidade: "Cidade A", foto: "", mapa: "https://maps.app.goo.gl/AbCdEf123", lat: -29.84, lng: -50.52 },
+      { nome: "Empreendimento B", cidade: "Cidade B", foto: "", mapa: "https://exemplo.net/qualquer", lat: null, lng: null },
+    ] };
+    const p = propostaDeExemplo();
+    expect(montarPacote(p, inst).institucional.portfolio).toEqual([
+      { nome: "Empreendimento A", cidade: "Cidade A", foto: "", mapa: "https://maps.app.goo.gl/AbCdEf123", lat: -29.84, lng: -50.52 },
+      { nome: "Empreendimento B", cidade: "Cidade B", foto: "", mapa: "", lat: null, lng: null },
+    ]);
+    const semMapa = montarPacote({ ...p, ocultas: [...p.ocultas, "quem-somos.mapa"] }, inst).institucional.portfolio[0];
+    expect(semMapa).toEqual({ nome: "Empreendimento A", cidade: "Cidade A", foto: "", mapa: "https://maps.app.goo.gl/AbCdEf123", lat: null, lng: null });
+  });
+  it("padrão gravado antes do mapa ganha os campos vazios", () => {
+    const i = normalizarInstitucional({ ...INSTITUCIONAL_PADRAO, portfolio: [{ nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "" }] });
+    expect(i.portfolio).toEqual([{ nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "", mapa: "", lat: null, lng: null }]);
+  });
+});
+
 describe("textos usados na página", () => {
   it("toda chave de texto escrita no código da página existe no cadastro de textos", () => {
     const pasta = resolve(__dirname, "../cliente");
@@ -566,7 +613,7 @@ describe("painel gravado no formato antigo", () => {
     const { textos, ocultas, seloGptwImagem, ...resto } = INSTITUCIONAL_PADRAO;
     void textos; void ocultas; void seloGptwImagem;
     const i = normalizarInstitucional({ ...resto, portfolio: [{ nome: "Aurora", cidade: "Sant'Ana do Livramento" }] });
-    expect(i.portfolio).toEqual([{ nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "" }]);
+    expect(i.portfolio).toEqual([{ nome: "Aurora", cidade: "Sant'Ana do Livramento", foto: "", mapa: "", lat: null, lng: null }]);
     expect(i.ocultas).toEqual(["proposta.custos"]);
     expect(i.textos).toEqual({});
     expect(i.seloGptwImagem).toBe("");

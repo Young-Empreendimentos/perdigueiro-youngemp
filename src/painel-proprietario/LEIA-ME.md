@@ -43,6 +43,13 @@ São três peças:
 - Na planilha, as linhas se chamam "Participação" e "(=) Distribuição".
 - **Dedução sem percentual** (pedido de Eduardo em 02/12/2026): na lista de outras deduções, marcar "Sem %" grava `pct: null`. A dedução consta nas condições ("a apurar", com nota) e no rodapé da planilha, e **não desconta nada nas projeções**. Serve para o que é incerto, como o IPTU dos lotes em estoque.
 
+## Mapa dos empreendimentos (pedido de Eduardo em 02/12/2026)
+
+- Na tela "Padrão do painel", cada empreendimento tem o **link do Google Maps**. Ao colar, as coordenadas são lidas do link (`proposta/mapa-link.ts`) e gravadas no padrão (`lat`, `lng`); também dá para digitar latitude e longitude.
+- Link curto (`maps.app.goo.gl`) não traz coordenadas: é aberto pela Edge Function `mapa-link` (só usuário logado; só segue endereços do Google Maps), que devolve o endereço completo.
+- O proprietário vê "Ver no mapa" em cada empreendimento e, no bloco `quem-somos.mapa`, um mapa do Rio Grande do Sul com um ponto por empreendimento localizado (`cliente/MapaEmpreendimentos.tsx`). A página não consulta o Google: usa as coordenadas já gravadas.
+- Só vai para o proprietário link do Google Maps em https; com o bloco do mapa oculto, as coordenadas não vão.
+
 ## Distratos (opcional; pedido de Eduardo em 01/12/2026)
 
 **Desligados por padrão**: não entram no cálculo, não vão no pacote e o proprietário não vê nada. Ligam-se na aba Cenários do painel (`distratos.ativo`). Ligados:

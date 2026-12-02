@@ -17,6 +17,7 @@ export const BLOCOS: DefBloco[] = [
   { id: "quem-somos.selo", secao: "quem-somos", rotulo: "Selo Great Place To Work" },
   { id: "quem-somos.lancamentos", secao: "quem-somos", rotulo: "Vendas no lançamento" },
   { id: "quem-somos.portfolio", secao: "quem-somos", rotulo: "Empreendimentos (fotos)" },
+  { id: "quem-somos.mapa", secao: "quem-somos", rotulo: "Mapa dos empreendimentos no estado", nota: "Mostra os empreendimentos que têm localização. Depende do bloco de empreendimentos." },
 
   { id: "proposta.fatos", secao: "proposta", rotulo: "Área, permuta e tipo de empreendimento" },
   { id: "proposta.simulador", secao: "proposta", rotulo: "Réguas de simulação do projeto", nota: "Oculto, o proprietário vê só os valores de referência." },

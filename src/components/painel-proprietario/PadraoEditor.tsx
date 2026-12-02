@@ -1,18 +1,19 @@
 /* Editor do padrão do painel do proprietário: textos da página, seções exibidas, "Quem somos" (com fotos aéreas e
    selo) e a prévia com a proposta fictícia. Componente só de tela: quem carrega e grava é a página PainelPadrao. */
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Loader2, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Loader2, MapPin, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { enviarImagem } from "@/painel-proprietario/dados/banco";
+import { enviarImagem, localizarPeloLink } from "@/painel-proprietario/dados/banco";
+import { linkDoGoogleMaps } from "@/painel-proprietario/proposta/mapa-link";
 import { OCULTAS_PADRAO } from "@/painel-proprietario/proposta/blocos";
 import { montarPacote } from "@/painel-proprietario/proposta/pacote";
 import { INSTITUCIONAL_PADRAO, propostaDeExemplo } from "@/painel-proprietario/proposta/padrao";
 import { textoPadrao } from "@/painel-proprietario/proposta/textos";
-import type { Institucional } from "@/painel-proprietario/proposta/tipos";
+import type { Empreendimento, Institucional } from "@/painel-proprietario/proposta/tipos";
 import { Excluir, Incluir, ListaDeSecoes } from "./abas";
 import { Bloco, Campo, Marcar, Num, Texto } from "./campos";
 import { EditorDeTextos } from "./EditorDeTextos";
@@ -54,6 +55,52 @@ function AbaTextos({ inst, mudar }: PropsAba) {
       alterados={inst.textos} base={textoPadrao} nomeDaBase="texto do sistema" onChange={(textos) => mudar({ textos })}
       nota="Valem para todas as propostas. Também dá para alterar clicando no texto, na aba Prévia."
     />
+  );
+}
+
+/* Link do Google Maps de um empreendimento. Ao sair do campo (ou no botão), as coordenadas são lidas do link e o
+   empreendimento entra no mapa. Se o link não disser onde fica, dá para digitar latitude e longitude. */
+function Localizacao({ e, mudar }: { e: Empreendimento; mudar: (parte: Partial<Empreendimento>) => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [manual, setManual] = useState(false);
+  const temPonto = typeof e.lat === "number" && typeof e.lng === "number";
+  async function localizar() {
+    const link = e.mapa.trim();
+    if (!link) { mudar({ lat: null, lng: null }); return; }
+    if (!linkDoGoogleMaps(link)) { toast.error("O link precisa ser do Google Maps (google.com/maps ou maps.app.goo.gl)."); return; }
+    setOcupado(true);
+    try {
+      const ponto = await localizarPeloLink(link);
+      if (ponto) { mudar(ponto); toast.success(`${e.nome || "Empreendimento"} localizado no mapa.`); }
+      else { setManual(true); toast.error("Este link não traz a localização. Copie o link pelo computador (com o lugar aberto) ou informe a latitude e a longitude."); }
+    } catch (erro) { setManual(true); toast.error((erro as Error).message); }
+    setOcupado(false);
+  }
+  return (
+    <div className="space-y-1.5 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="url" value={e.mapa} placeholder="Link do Google Maps (cole aqui)" aria-label="Link do Google Maps" className="min-w-[220px] flex-1"
+          onChange={(ev) => mudar({ mapa: ev.target.value })} onBlur={() => { if (e.mapa.trim() && !temPonto) void localizar(); }}
+        />
+        <Button type="button" variant="outline" size="sm" disabled={ocupado || !e.mapa.trim()} onClick={localizar}>
+          {ocupado ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <MapPin className="mr-1 h-4 w-4" />}Localizar
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {temPonto
+          ? <>No mapa: {(e.lat as number).toLocaleString("pt-BR", { maximumFractionDigits: 5 })}, {(e.lng as number).toLocaleString("pt-BR", { maximumFractionDigits: 5 })}. </>
+          : e.mapa.trim() ? "Ainda fora do mapa: clique em Localizar. " : "Sem link: fica fora do mapa. "}
+        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setManual((v) => !v)}>{manual ? "Ocultar latitude e longitude" : "Informar latitude e longitude"}</button>
+        {temPonto && <> · <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => mudar({ lat: null, lng: null })}>Tirar do mapa</button></>}
+      </p>
+      {manual && (
+        <div className="grid max-w-md grid-cols-2 gap-2">
+          <Num valor={e.lat ?? 0} unidade="coord" rotulo="Latitude" onChange={(v) => mudar({ lat: v || null })} />
+          <Num valor={e.lng ?? 0} unidade="coord" rotulo="Longitude" onChange={(v) => mudar({ lng: v || null })} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -153,8 +200,8 @@ function AbaQuemSomos({ inst, mudar }: PropsAba) {
       </Bloco>
 
       <Bloco
-        titulo="Empreendimentos e fotos aéreas" nota="Aparecem na ordem abaixo. A foto é reduzida antes de enviar (até 1.600 px) e fica pública, porque a página do proprietário não tem login: envie só imagem que pode ser mostrada a qualquer pessoa."
-        acoes={<Incluir onClick={() => mudar({ portfolio: [...inst.portfolio, { nome: "", cidade: "", foto: "" }] })}>Empreendimento</Incluir>}
+        titulo="Empreendimentos, fotos aéreas e localização" nota="Aparecem na ordem abaixo. Cole o link do Google Maps de cada um: o proprietário vê o link e um mapa do estado com todos os que têm localização. A foto é reduzida antes de enviar (até 1.600 px) e fica pública, porque a página do proprietário não tem login: envie só imagem que pode ser mostrada a qualquer pessoa."
+        acoes={<Incluir onClick={() => mudar({ portfolio: [...inst.portfolio, { nome: "", cidade: "", foto: "", mapa: "", lat: null, lng: null }] })}>Empreendimento</Incluir>}
       >
         <ul className="space-y-3">
           {inst.portfolio.map((e, i) => {
@@ -167,6 +214,7 @@ function AbaQuemSomos({ inst, mudar }: PropsAba) {
                 <div className="grid min-w-[240px] flex-1 gap-2 sm:grid-cols-2">
                   <Texto valor={e.nome} onChange={(v) => m({ nome: v })} placeholder="Nome" rotulo="Nome" />
                   <Texto valor={e.cidade} onChange={(v) => m({ cidade: v })} placeholder="Cidade" rotulo="Cidade" />
+                  <Localizacao e={e} mudar={m} />
                 </div>
                 <div className="flex items-center gap-1">
                   <EnviarImagem tipo="foto" rotulo={e.foto ? "Trocar a foto" : "Enviar foto"} aoEnviar={(url) => m({ foto: url })} />

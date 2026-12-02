@@ -14,6 +14,7 @@
    A API devolve no máximo 1.000 linhas por consulta: o que pode crescer é contado no banco ou paginado. */
 import { perdigueiroDb, supabase } from "@/integrations/supabase/client";
 import { amostraDoTerreno, numero, type LinhaTerreno, type OrigemPerdigueiro } from "../origem";
+import { coordenadasDoLink, linkCurto, linkDoGoogleMaps } from "../proposta/mapa-link";
 import { normalizarInstitucional, normalizarPainel } from "../proposta/normalizar";
 import type { Amostra, Institucional, PacoteCliente, Proposta } from "../proposta/tipos";
 
@@ -191,6 +192,19 @@ export async function carregarAmostras(pesquisaId: string): Promise<Amostra[]> {
     if (!data || data.length < LOTE) break;
   }
   return tudo;
+}
+
+/* ── Localização dos empreendimentos (link do Google Maps) ──────────────────────────────────────────────
+   Tira a latitude e a longitude do link. Link completo já traz as coordenadas; link curto (maps.app.goo.gl) é aberto
+   no servidor, pela função `mapa-link`, que devolve o endereço completo. Nulo = o link não diz onde fica. */
+export async function localizarPeloLink(link: string): Promise<{ lat: number; lng: number } | null> {
+  if (!linkDoGoogleMaps(link)) throw new Error("O link precisa ser do Google Maps (google.com/maps ou maps.app.goo.gl).");
+  const direto = coordenadasDoLink(link);
+  if (direto && !linkCurto(link)) return direto;
+  const { data, error } = await supabase.functions.invoke("mapa-link", { body: { url: link.trim() } });
+  if (error) throw new Error("Não foi possível abrir o link agora. Tente de novo ou informe a latitude e a longitude.");
+  const completo = typeof (data as { url?: unknown } | null)?.url === "string" ? (data as { url: string }).url : "";
+  return coordenadasDoLink(completo) ?? direto;
 }
 
 /* ── Imagens do padrão (fotos dos empreendimentos e selo): balde público `proposta-painel` ───────────────
