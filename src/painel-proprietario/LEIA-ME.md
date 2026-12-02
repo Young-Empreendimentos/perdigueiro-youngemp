@@ -61,6 +61,10 @@ São três peças:
 - O proprietário vê a premissa na tabela de cenários e as linhas "lotes distratados", "devoluções de distratos" e "custos de distratos" na planilha.
 - Números sugeridos (`DISTRATOS_PADRAO`, `RAZAO_DE_VENDA_PADRAO`): do histórico do Sienge medido em 01/12/2026 (contratos, parcelas, contas pagas e comissões), anotado em `proposta/padrao.ts`: recebido de 10% do lote, retenção de 90%, 30% da comissão paga na venda desfeita. O custo de 3,5% do lote é de Eduardo (ITBI de 2% mais emolumentos e leilão). Regras confirmadas por ele em 01/12/2026: a comissão não é estornada no distrato; o proprietário recebe sobre a receita líquida das devoluções; a revenda paga comissão normalmente.
 
+## Endereço da proposta (pedido de Eduardo em 02/12/2026)
+
+O link do proprietário não deve mostrar o nome do sistema interno. A proposta abre em `proposta.youngempreendimentos.com.br`, servido pelo repositório `Young-Empreendimentos/proposta`, que tem só uma página fixa; o programa é carregado daqui, por `p/carregar.js` (gerado no build). Explicação e manutenção em `proposta-site/LEIA-ME.md`. Enquanto o DNS do subdomínio não existir, o painel continua gerando o link antigo (`/p/?…`).
+
 ## Pastas
 
 | Pasta | O que tem |

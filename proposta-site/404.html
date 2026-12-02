@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <!--
+      Proposta da Young Empreendimentos para o dono de uma área. Pública, sem login: abre com link e senha.
+      Esta página é fixa. O programa é carregado do sistema interno da Young, que gera um arquivo de nome
+      fixo (p/carregar.js) a cada publicação. Não editar aqui: a origem está no repositório do sistema, em
+      proposta-site/.
+    -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0D0D0D" />
+    <link rel="icon" href="/marca/young-icone.png" type="image/png" />
+    <title>Proposta | Young Empreendimentos</title>
+    <meta name="description" content="Proposta reservada. Abra o link e digite a senha que você recebeu." />
+    <meta name="author" content="Young Empreendimentos" />
+
+    <meta property="og:site_name" content="Young Empreendimentos" />
+    <meta property="og:title" content="Proposta | Young Empreendimentos" />
+    <meta property="og:description" content="Proposta reservada. Abra o link e digite a senha que você recebeu." />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:image" content="https://proposta.youngempreendimentos.com.br/marca/young-proposta.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      .sem-programa { max-width: 420px; margin: 20vh auto 0; padding: 0 24px; text-align: center; font-family: system-ui, sans-serif; line-height: 1.5; }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <noscript><p class="sem-programa">Para abrir a proposta, ative o JavaScript do navegador.</p></noscript>
+    <script type="module" src="https://perdigueiro.youngempreendimentos.com.br/p/carregar.js"></script>
+  </body>
+</html>
