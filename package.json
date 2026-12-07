@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "conferir:pagina-proprietario": "node scripts/conferir-pagina-proprietario.mjs"
+    "conferir:pagina-proprietario": "node scripts/conferir-pagina-proprietario.mjs",
+    "conferir:motor": "node scripts/conferir-motor.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

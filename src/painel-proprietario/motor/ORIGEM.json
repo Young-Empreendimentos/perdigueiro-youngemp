@@ -1,0 +1,13 @@
+{
+  "repositorio": "Young-Empreendimentos/viabilidade-empreendimentos",
+  "ramo": "main",
+  "commit": "6f9941ecb0c36b52edffa1ec4be4415e1fd5daf9",
+  "conferidoEm": "2026-12-04",
+  "arquivos": {
+    "motor.ts": "c4f0c8f4edc54e14fdcece26a010ada690905ccb0815b62c6e003c43cf256ce4",
+    "tipos.ts": "276f558cd1774219c019b3ebc14616d6467a3de8df399812aa0d986effb9ba05",
+    "criterios.ts": "471ca7fcace02735e933f90340563e4f6ced8b4d250b0b8ab9ebe4dda7ce99e5",
+    "motor.test.ts": "67e573b41174991e5d5f74ea02974bf71b3d19ffa6a411c5bc7365af93f284a7",
+    "caso-de-referencia.json": "18d12c625c9a0231f9a81a9548ed74d908a9594524a3defeed40a3e7718cebde"
+  }
+}
