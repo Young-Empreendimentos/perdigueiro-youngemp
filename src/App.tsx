@@ -21,10 +21,14 @@ import Configuracoes from "./pages/Configuracoes";
 import PesquisasMercado from "./pages/PesquisasMercado";
 import PainelProprietario from "./pages/PainelProprietario";
 import PainelPadrao from "./pages/PainelPadrao";
+import Viabilidades from "./pages/Viabilidades";
+import ViabilidadeDetalhe from "./pages/ViabilidadeDetalhe";
 
 // Só em desenvolvimento: o painel do proprietário com dados fictícios, sem login (não entra no build de produção).
 const PainelProprietarioDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/PainelProprietarioDemo")) : null;
 const PainelPadraoDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/PainelPadraoDemo")) : null;
+// Idem para a viabilidade: editor, detalhe da gleba e cópia para o painel com dados fictícios.
+const ViabilidadeDemo = import.meta.env.DEV ? lazy(() => import("./pages/dev/ViabilidadeDemo")) : null;
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -41,6 +45,9 @@ const App = () => (
             <Route path="/login" element={<Login />} />
             {PainelPadraoDemo && (
               <Route path="/dev/painel-padrao" element={<Suspense fallback={null}><PainelPadraoDemo /></Suspense>} />
+            )}
+            {ViabilidadeDemo && (
+              <Route path="/dev/viabilidade" element={<Suspense fallback={null}><ViabilidadeDemo /></Suspense>} />
             )}
             {PainelProprietarioDemo && (
               <Route path="/dev/painel-proprietario" element={<Suspense fallback={null}><PainelProprietarioDemo /></Suspense>} />
@@ -105,6 +112,26 @@ const App = () => (
                 <ProtectedRoute>
                   <AppLayout>
                     <PainelProprietario />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/viabilidades"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <Viabilidades />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/viabilidades/:id"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <ViabilidadeDetalhe />
                   </AppLayout>
                 </ProtectedRoute>
               }

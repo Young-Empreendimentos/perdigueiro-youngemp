@@ -25,6 +25,7 @@ import { montarPacote, pendencias } from "@/painel-proprietario/proposta/pacote"
 import { molde } from "@/painel-proprietario/proposta/textos";
 import type { Ajustes, Institucional, Proposta } from "@/painel-proprietario/proposta/tipos";
 import { linkDoProprietario, novaSenha } from "@/painel-proprietario/rotas";
+import type { ViabilidadeDoPainel } from "@/viabilidade/painel";
 import { AbaCenarios, AbaCustos, AbaDeducoes, AbaMercado, AbaNegocio, AbaProduto, AbaSecoes, type PropsAba } from "./abas";
 import { Bloco } from "./campos";
 import { Moldura, type EdicaoNaPrevia } from "./Moldura";
@@ -47,6 +48,8 @@ export interface PropsPainelEditor {
   /* O padrão da Young ("Quem somos", textos, seções ocultas). Só leitura aqui: muda na tela "Padrão do painel". */
   institucional: Institucional;
   origem: OrigemPerdigueiro | null;
+  /* Viabilidades da gleba da proposta: a aba Negócio oferece trazer as premissas de uma delas (cópia). */
+  viabilidades?: ViabilidadeDoPainel[];
   publicacao: InfoPublicacao | null;
   /* Quando o painel foi fechado (publicado). Nulo = aberto para edição. */
   fechadoEm: string | null;
@@ -57,10 +60,10 @@ export interface PropsPainelEditor {
   reabrir: () => Promise<void>;
 }
 
-export function PainelEditor({ painel: p, onChange, institucional, origem, publicacao, fechadoEm, admin, publicar, tirarDoAr, reabrir }: PropsPainelEditor) {
+export function PainelEditor({ painel: p, onChange, institucional, origem, viabilidades, publicacao, fechadoEm, admin, publicar, tirarDoAr, reabrir }: PropsPainelEditor) {
   const fechado = !!fechadoEm;
   const set = (parte: Partial<Proposta>) => { if (!fechado) onChange({ ...p, ...parte, atualizadaEm: new Date().toISOString() }); };
-  const props: PropsAba = { p, set, origem, inst: institucional };
+  const props: PropsAba = { p, set, origem, inst: institucional, viabilidades };
   const [ocupado, setOcupado] = useState(false);
   async function reabrirPainel() {
     setOcupado(true);
