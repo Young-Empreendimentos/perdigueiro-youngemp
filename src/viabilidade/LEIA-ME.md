@@ -48,7 +48,7 @@ Pagamentos que não são obra nem permuta (compra ou parcela da área, outorga, 
 
 ## Banco
 
-`supabase/migrations/20261203000100_viabilidade_na_gleba.sql`:
+`supabase/migrations/20261203000100_viabilidade_na_gleba.sql` (aplicada em 07/12/2026):
 
 - `perdigueiro.viabilidade`: gleba, nome, se é a principal, premissas e respostas dos critérios de sim ou não (`checklist`), quem criou e quem alterou. Índice único garante uma principal por gleba; marcar outra desmarca a anterior. Excluir a gleba exclui as viabilidades dela.
 - `perdigueiro.viabilidade_pesquisa`: o vínculo entre viabilidade e pesquisa de mercado.

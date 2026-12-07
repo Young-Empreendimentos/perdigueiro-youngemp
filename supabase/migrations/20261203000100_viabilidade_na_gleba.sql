@@ -16,7 +16,9 @@
 -- Só cria objetos novos; não altera tabela, policy nem GRANT existente.
 --
 -- Ensaiada no banco em 03/12/2026 dentro de uma transação desfeita ao final (18 casos: membro, logado que não é
--- membro e anônimo; principal única; datas; vínculo; labels), sem gravar nada. Aplicar só com o OK de Eduardo.
+-- membro e anônimo; principal única; datas; vínculo; labels), sem gravar nada. Aplicada em 07/12/2026, com o OK de Eduardo
+-- (registrada no banco como 20261207164229_viabilidade_na_gleba) e conferida depois: RLS, políticas, concessões, labels
+-- e leitura como membro, como logado que não é membro e como anônimo.
 
 -- ── Viabilidade ──────────────────────────────────────────────────────────────────────────────────────────
 
