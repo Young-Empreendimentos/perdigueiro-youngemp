@@ -14,7 +14,7 @@ São três peças:
 2. **A página do proprietário não carrega o app interno.** `p/index.html` carrega só `cliente/entrada.tsx` (o `vite.config.ts` tem as duas páginas como entrada e tira o Cesium desta). Os arquivos em `cliente/`, `dados/abertura.ts`, `proposta/calculo.ts`, `proposta/tipos.ts`, `motor/`, `formato.ts` e `rotas.ts` **não podem importar** `@/integrations/supabase`, componentes do Perdigueiro, `proposta/padrao.ts` nem `proposta/interno.ts`. Depois do build, `npm run conferir:pagina-proprietario` confere isso, o peso do que o proprietário baixa e a prévia do link.
 3. **O nome do sistema interno não aparece para o proprietário.** Título, descrição e imagem da prévia do link (WhatsApp e afins) estão em `p/index.html` e mostram a Young. O identificador vai depois do "?" porque o Perdigueiro é publicado no GitHub Pages: um endereço como `/p/<identificador>` não existe como arquivo e só abriria depois de passar pelo `404.html` (resposta de erro, sem prévia). Quem chegar assim é levado ao endereço certo pelo `src/main.tsx`. O endereço em si continua sendo o do Perdigueiro (`perdigueiro.youngempreendimentos.com.br/p/?…`).
 4. **A senha é conferida no servidor.** O proprietário chama a Edge Function `proposta-abrir`, que chama `perdigueiro.proposta_painel_abrir` com a service role. Nada é liberado para `anon`. A senha não fica guardada (só o hash); aparece uma vez no painel. Cinco senhas erradas seguidas bloqueiam por 15 minutos.
-5. **O cálculo de vendas e financiamento é o do motor de viabilidade** (`motor/`, copiado do sistema de Viabilidade de empreendimentos). Não reescrever a conta aqui: se o motor mudar lá, copiar de novo.
+5. **O cálculo de vendas e financiamento é o do motor de viabilidade** (`motor/`, copiado do sistema de Viabilidade de empreendimentos). Não reescrever a conta aqui: se o motor mudar lá, copiar de novo com `npm run conferir:motor -- --atualizar` (sem `--atualizar`, só compara com o `main` de `Young-Empreendimentos/viabilidade-empreendimentos`). A pasta `motor/` é usada também pela viabilidade na gleba (`src/viabilidade/LEIA-ME.md`); `motor/ORIGEM.json` guarda o commit e a impressão digital de cada arquivo copiado, e `motor/copia.test.ts` acusa no `npm test` qualquer alteração feita só aqui.
 6. **As réguas do proprietário ficam entre o mínimo e o máximo definidos no painel.** O PDF é só um resumo, sem valor de compromisso, sempre com os valores de referência; a simulação do proprietário sai marcada como simulação.
 7. **Publicar fecha o painel.** Com o link na mão do proprietário, os parâmetros, as seções e os textos não mudam mais: a tela trava e o banco recusa a gravação (`proposta_painel.fechado_em`). Proposta diferente = outra proposta do Perdigueiro para a mesma gleba, com painel próprio (a tela oferece copiar os parâmetros do painel anterior): sai com outro nome e outro código, que aparecem na capa. Só administrador reabre ou exclui um painel fechado. Com o painel fechado ainda dá para trocar a senha e tirar a página do ar.
 8. **Bloco oculto não é enviado.** O que está oculto na proposta não entra no `PacoteCliente` (não basta esconder na tela). A exceção é a prévia em modo de edição, dentro do painel, que recebe tudo para o bloco poder ser mostrado de novo com um clique.
@@ -61,6 +61,10 @@ São três peças:
 - O proprietário vê a premissa na tabela de cenários e as linhas "lotes distratados", "devoluções de distratos" e "custos de distratos" na planilha.
 - Números sugeridos (`DISTRATOS_PADRAO`, `RAZAO_DE_VENDA_PADRAO`): do histórico do Sienge medido em 01/12/2026 (contratos, parcelas, contas pagas e comissões), anotado em `proposta/padrao.ts`: recebido de 10% do lote, retenção de 90%, 30% da comissão paga na venda desfeita. O custo de 3,5% do lote é de Eduardo (ITBI de 2% mais emolumentos e leilão). Regras confirmadas por ele em 01/12/2026: a comissão não é estornada no distrato; o proprietário recebe sobre a receita líquida das devoluções; a revenda paga comissão normalmente.
 
+## Trazer premissas da viabilidade (aprovado por Eduardo em 03/12/2026)
+
+Na aba Negócio, o bloco "Viabilidade da gleba" lista as viabilidades da gleba da proposta (`perdigueiro.viabilidade`) e traz as premissas de uma delas para o painel: área, aproveitamento, lote, valor por m², permuta, comissão, taxa de administração, impostos, cenários de venda e custo base. É uma cópia do momento do clique: depois, tudo continua editável no painel, e mexer no painel não altera a viabilidade. Antes de copiar, a tela mostra o que vem, o que não vem e o que vem aproximado. Regras em `src/viabilidade/painel.ts`; componente `TrazerDaViabilidade.tsx`. Proposta sem gleba não mostra viabilidade nenhuma.
+
 ## Endereço da proposta (pedido de Eduardo em 02/12/2026)
 
 O link do proprietário não deve mostrar o nome do sistema interno. A proposta abre em `proposta.youngempreendimentos.com.br`, servido pelo repositório `Young-Empreendimentos/proposta`, que tem só uma página fixa; o programa é carregado daqui, por `p/carregar.js` (gerado no build). Explicação e manutenção em `proposta-site/LEIA-ME.md`. O painel gera o link no endereço novo (`rotas.ts`, `linkDoProprietario`); quem abrir o endereço antigo (`/p/?…`) é levado ao novo. A prévia do painel continua usando a página de dentro do sistema.
@@ -69,7 +73,7 @@ O link do proprietário não deve mostrar o nome do sistema interno. A proposta 
 
 | Pasta | O que tem |
 |---|---|
-| `motor/` | Motor de viabilidade (cópia). |
+| `motor/` | Motor de viabilidade (cópia), com os critérios de investimento, os testes do motor, o caso de referência e o registro de origem (`ORIGEM.json`). |
 | `proposta/` | Tipos (`Proposta` = cadastro interno; `PacoteCliente` = o que o proprietário recebe), cálculo, montagem do pacote, blocos que podem ser ocultados, textos que podem ser alterados, padrões da carta-proposta, conversão de formato antigo, conferência interna de margem e os testes. |
 | `cliente/` | A página do proprietário, com o estilo do guia de marca da Young (`cliente.css`, sem Tailwind). `edicao.tsx` traz o texto editável e o bloco que liga e desliga, usados pela prévia do painel. |
 | `dados/abertura.ts` | Chamada da página pública à função `proposta-abrir`. |
@@ -91,6 +95,7 @@ Segundo lote, em `supabase/migrations/20261201000300_painel_do_proprietario_trav
 - `/dev/painel-proprietario`: o painel com a proposta de exemplo. Nada é gravado.
 - `/dev/painel-padrao`: o editor do padrão. Nada é gravado (o envio de imagem precisa de login de administrador).
 - `/p/?_exemplo`: a página do proprietário com a mesma proposta.
+- `/dev/viabilidade`: o editor da viabilidade e o bloco "Viabilidade da gleba" do painel.
 
 ## Testes
 

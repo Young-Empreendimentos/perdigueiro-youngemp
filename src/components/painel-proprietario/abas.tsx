@@ -14,9 +14,15 @@ import { CRONOGRAMA_PADRAO, DISTRATOS_PADRAO, RAZAO_DE_VENDA_PADRAO } from "@/pa
 import { molde } from "@/painel-proprietario/proposta/textos";
 import type { Amostra, Cenario, CenarioVenda, Institucional, Proposta, RegimeTributario, SituacaoRegularizacao } from "@/painel-proprietario/proposta/tipos";
 import { Bloco, Campo, CampoFaixa, Grade, Marcar, Num, Selecao, Texto } from "./campos";
+import type { ViabilidadeDoPainel } from "@/viabilidade/painel";
 import { EditorDeTextos } from "./EditorDeTextos";
+import { TrazerDaViabilidade } from "./TrazerDaViabilidade";
 
-export interface PropsAba { p: Proposta; set: (parte: Partial<Proposta>) => void; origem: OrigemPerdigueiro | null; inst: Institucional }
+export interface PropsAba {
+  p: Proposta; set: (parte: Partial<Proposta>) => void; origem: OrigemPerdigueiro | null; inst: Institucional;
+  /* Viabilidades da gleba da proposta, para a ação "Trazer premissas". Ausente = o bloco não aparece. */
+  viabilidades?: ViabilidadeDoPainel[];
+}
 
 /* Liga e desliga um bloco da página do proprietário (a lista de ocultos da proposta). */
 function Visivel({ p, set, id, children }: { p: Proposta; set: PropsAba["set"]; id: string; children: string }) {
@@ -34,7 +40,7 @@ export const Incluir = ({ children, onClick, disabled }: { children: string; onC
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick}><Plus className="mr-1 h-4 w-4" />{children}</Button>
 );
 
-export function AbaNegocio({ p, set, origem }: PropsAba) {
+export function AbaNegocio({ p, set, origem, viabilidades }: PropsAba) {
   return (
     <div className="space-y-4">
       {origem && (
@@ -54,6 +60,7 @@ export function AbaNegocio({ p, set, origem }: PropsAba) {
           </p>
         </Bloco>
       )}
+      {viabilidades && <TrazerDaViabilidade p={p} set={set} viabilidades={viabilidades} />}
       <Bloco titulo="Identificação da proposta" nota="Aparecem na capa da página e no resumo em PDF. É por eles que o proprietário distingue esta proposta de outra que já tenha recebido.">
         <Grade>
           <Campo rotulo="Nome da proposta" className="sm:col-span-2"><Texto valor={p.nome} onChange={(v) => set({ nome: v })} placeholder="Proposta de dezembro de 2026" /></Campo>

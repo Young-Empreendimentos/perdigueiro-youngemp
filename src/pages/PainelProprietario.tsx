@@ -17,6 +17,7 @@ import {
   type InfoPublicacao, type PainelDaGleba,
 } from "@/painel-proprietario/dados/banco";
 import { codigoDaProposta, dataBr, hectares } from "@/painel-proprietario/formato";
+import { listarDaGleba } from "@/viabilidade/dados";
 import { painelInicial, type OrigemPerdigueiro } from "@/painel-proprietario/origem";
 import { montarPacote } from "@/painel-proprietario/proposta/pacote";
 import type { Institucional, Proposta } from "@/painel-proprietario/proposta/tipos";
@@ -46,7 +47,9 @@ export default function PainelProprietario() {
       const [origem, gravado, institucional] = await Promise.all([buscarOrigem(id!), buscarPainel(id!), buscarInstitucional()]);
       // Sem painel ainda: os painéis das outras propostas da mesma gleba, para oferecer a cópia dos parâmetros.
       const outros = !gravado && origem?.glebaId ? await buscarPaineisDaGleba(origem.glebaId, id!) : [];
-      return { origem, gravado, institucional, outros, publicacao: gravado ? await buscarPublicacao(id!) : null };
+      // Viabilidades da gleba, para a ação "Trazer premissas". Se a leitura falhar, o painel abre sem a ação.
+      const viabilidades = origem?.glebaId ? await listarDaGleba(origem.glebaId).catch(() => []) : [];
+      return { origem, gravado, institucional, outros, viabilidades, publicacao: gravado ? await buscarPublicacao(id!) : null };
     },
   });
 
@@ -184,6 +187,7 @@ export default function PainelProprietario() {
           onChange={(n) => { if (fechadoEm) return; setPainel(n); agendar("painel", () => salvarPainel(n)); }}
           institucional={institucional}
           origem={origem}
+          viabilidades={consulta.data?.viabilidades ?? []}
           publicacao={publicacao}
           fechadoEm={fechadoEm}
           admin={isAdmin}

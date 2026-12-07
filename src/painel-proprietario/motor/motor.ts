@@ -64,6 +64,7 @@ export function resolver(p: Premissas): Base {
     fatorYoung: pctYoung + pctFinanceira * lim(p.terrenistaTaxaAdm) + pctInvestidor * lim(p.investidorTaxaAdm),
     areaGlebaHa: Math.max(0, p.areaTotalHa || 0),
     marketingTotal: Math.max(0, p.marketingPct || 0) * lotes * precoLote,
+    desembolsosTotal: (p.desembolsos ?? []).reduce((a, x) => a + Math.max(0, x.valor || 0), 0),
     obraTotal,
   };
 }
@@ -174,7 +175,9 @@ export function indicadoresDoFluxo(f: number[], mesObra: number, d: number) {
 }
 
 export function calcular(p: Premissas, c: PremissasCenario, par: Parametros): Resultado {
-  const base = Math.min(indiceMes(p.mesLancamento), indiceMes(p.mesInicioObra));
+  // Mês 0: o mais cedo entre o lançamento, o início da obra e o primeiro desembolso planejado (ex.: parcela da área)
+  const outros = (p.desembolsos ?? []).filter((x) => x.valor > 0 && /^\d{4}-\d{2}$/.test(x.mes));
+  const base = Math.min(indiceMes(p.mesLancamento), indiceMes(p.mesInicioObra), ...outros.map((x) => indiceMes(x.mes)));
   const tL = indiceMes(p.mesLancamento) - base;
   const tO = indiceMes(p.mesInicioObra) - base;
   const d = taxaMensal(par.taxaDescontoAno);
@@ -186,12 +189,13 @@ export function calcular(p: Premissas, c: PremissasCenario, par: Parametros): Re
   const maiorPrazo = vista < 1 ? Math.max(0, ...c.fluxos.map((f, k) => (pcts[k] > 0 ? Math.round(f.parcelas) : 0))) : 0;
   const mk1 = Math.max(0, Math.round(p.marketingMeses1 || 0)), mk2 = Math.max(0, Math.round(p.marketingMeses2 || 0));
   const tE = tO + Math.max(0, Math.round(p.investidorMesEntrada || 0));
-  const N = Math.min(MAX_MESES, Math.max(tL + vendas.length + maiorPrazo, tO + pesos.length + 1, tL + mk1 + mk2, tE + 1) + 1);
+  const N = Math.min(MAX_MESES, Math.max(tL + vendas.length + maiorPrazo, tO + pesos.length + 1, tL + mk1 + mk2, tE + 1,
+    ...outros.map((x) => indiceMes(x.mes) - base + (Math.max(1, Math.round(x.parcelas || 1)) - 1) * Math.max(1, Math.round(x.intervalo || 1)) + 1)) + 1);
 
   const s: Series = {
     lotes: zeros(N), vendasVista: zeros(N), vendasNominal: zeros(N), vendasVP: zeros(N), recebido: zeros(N),
     parceiro: zeros(N), imposto: zeros(N), comissao: zeros(N), investidor: zeros(N), taxaAdm: zeros(N), liquidoVendas: zeros(N),
-    marketing: zeros(N), obra: zeros(N), aporte: zeros(N), estoque: zeros(N), fluxoTerrenista: zeros(N), fluxoInvestidor: zeros(N),
+    marketing: zeros(N), obra: zeros(N), aporte: zeros(N), desembolsos: zeros(N), estoque: zeros(N), fluxoTerrenista: zeros(N), fluxoInvestidor: zeros(N),
     overhead: zeros(N), fluxo: zeros(N), fluxoLiquido: zeros(N), acumulado: [], acumuladoLiquido: [],
   };
   const add = (v: number[], t: number, x: number) => { if (t >= 0 && t < N) v[t] += x; };
@@ -217,6 +221,12 @@ export function calcular(p: Premissas, c: PremissasCenario, par: Parametros): Re
   });
 
   pesos.forEach((w, j) => add(s.obra, tO + j, b.obraTotal * w));
+
+  // Outros desembolsos planejados: parcelas iguais a partir do mês informado. Saem só do caixa da Young.
+  for (const x of outros) {
+    const n = Math.max(1, Math.round(x.parcelas || 1)), passo = Math.max(1, Math.round(x.intervalo || 1));
+    for (let k = 0; k < n; k++) add(s.desembolsos, indiceMes(x.mes) - base + k * passo, x.valor / n);
+  }
 
   // Marketing: orçamento sobre o VGV de todos os lotes, pago pela Young, gasto em duas etapas a partir do
   // início das vendas (na planilha da Aurora: metade em 6 meses, metade nos 12 seguintes).
@@ -275,7 +285,7 @@ export function calcular(p: Premissas, c: PremissasCenario, par: Parametros): Re
     s.liquidoVendas[t] = R - s.parceiro[t] - s.investidor[t] - s.imposto[t] - s.comissao[t] + s.taxaAdm[t];
     s.fluxoTerrenista[t] = el * b.pctFinanceira * (1 - admT);
     s.fluxoInvestidor[t] += el * b.pctInvestidor * (1 - admI);
-    s.fluxo[t] = s.liquidoVendas[t] - s.marketing[t] - s.obra[t] + s.aporte[t] - s.estoque[t];
+    s.fluxo[t] = s.liquidoVendas[t] - s.marketing[t] - s.obra[t] + s.aporte[t] - s.desembolsos[t] - s.estoque[t];
     s.fluxoLiquido[t] = s.fluxo[t] - s.overhead[t];
   }
   s.acumulado = acumular(s.fluxo);
@@ -297,6 +307,7 @@ export function calcular(p: Premissas, c: PremissasCenario, par: Parametros): Re
     marketing: soma(s.marketing),
     obra: soma(s.obra),
     aporte: soma(s.aporte),
+    desembolsos: soma(s.desembolsos),
     estoque: soma(s.estoque),
     lucroBruto: soma(s.fluxo),
     overhead: soma(s.overhead),
@@ -363,5 +374,5 @@ export function margemSobrePreco(p: Premissas): number {
   const b = resolver(p);
   if (!(b.vgvTotal > 0)) return 0;
   const aporte = b.pctInvestidor > 0 || p.investidorAporte > 0 ? Math.max(0, p.investidorAporte || 0) : 0;
-  return ((1 - p.comissaoPct - p.impostoPct) * b.fatorYoung * b.vgvVenda - b.marketingTotal - b.obraTotal + aporte) / b.vgvTotal;
+  return ((1 - p.comissaoPct - p.impostoPct) * b.fatorYoung * b.vgvVenda - b.marketingTotal - b.obraTotal - b.desembolsosTotal + aporte) / b.vgvTotal;
 }

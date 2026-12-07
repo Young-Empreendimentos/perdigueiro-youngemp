@@ -47,6 +47,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { GlebaAtividades } from "./GlebaAtividades";
 import { GlebaAnexosSection } from "./GlebaAnexosSection";
+import { SecaoViabilidade } from "@/components/viabilidade/SecaoViabilidade";
 import { toast } from "sonner";
 
 type Gleba = Tables<"glebas">;
@@ -626,6 +627,9 @@ export function GlebaDetailsDialog({
               </div>
             </div>
           )}
+
+          {/* Viabilidade: aparece quando a gleba tem viabilidade (página Viabilidades) */}
+          <SecaoViabilidade glebaId={gleba.id} />
 
           {/* Propostas */}
           {propostas && propostas.length > 0 && (

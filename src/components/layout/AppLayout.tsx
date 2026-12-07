@@ -32,6 +32,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   BarChart3,
+  Calculator,
 } from "lucide-react";
 
 interface NavItem {
@@ -46,6 +47,7 @@ const navItems: NavItem[] = [
   { label: "Glebas", href: "/glebas", icon: <Kanban className="h-5 w-5" /> },
   { label: "Mapa", href: "/mapa", icon: <Map className="h-5 w-5" /> },
   { label: "Propostas", href: "/propostas", icon: <FileText className="h-5 w-5" /> },
+  { label: "Viabilidades", href: "/viabilidades", icon: <Calculator className="h-5 w-5" /> },
   { label: "Cidades", href: "/cidades", icon: <Building className="h-5 w-5" /> },
   { label: "Imobiliárias", href: "/imobiliarias", icon: <Building2 className="h-5 w-5" /> },
   { label: "Atividades", href: "/atividades", icon: <CalendarDays className="h-5 w-5" /> },
@@ -96,7 +98,8 @@ export function AppLayout({ children }: AppLayoutProps) {
             {/* Navigation */}
             <nav className="flex-1 space-y-1 p-3">
               {filteredNavItems.map((item) => {
-                const isActive = location.pathname === item.href;
+                // A tela de dentro de um item (a viabilidade aberta, o painel de uma proposta) mantém o item marcado.
+                const isActive = location.pathname === item.href || (item.href !== "/" && location.pathname.startsWith(item.href + "/"));
                 const linkContent = (
                   <Link
                     key={item.href}

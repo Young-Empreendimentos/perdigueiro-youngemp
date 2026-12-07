@@ -23,6 +23,14 @@ export interface PremissasCenario {
 }
 
 export interface ItemObra { nome: string; valor: number }
+/* Desembolso planejado que não é obra nem permuta: compra ou parcela de área, outorga, contrapartida, projeto etc. */
+export interface Desembolso {
+  nome: string;
+  valor: number;      // total, em reais de hoje
+  mes: string;        // mês da primeira parcela, AAAA-MM
+  parcelas: number;   // número de parcelas iguais
+  intervalo: number;  // meses entre uma parcela e a seguinte (1 = mensal)
+}
 
 export interface Premissas {
   // Produto: quadro de áreas definido, ou estimativa por aproveitamento da gleba
@@ -70,6 +78,7 @@ export interface Premissas {
   // Custo fixo da matriz
   custoFixoModo: "rateio" | "manual";
   custoFixoMensal: number;         // modo manual: valor alocado por mês, do mês 0 ao fim da obra
+  desembolsos?: Desembolso[];      // outros desembolsos planejados, pagos só pela Young
   cenarios: Partial<Record<Cenario, PremissasCenario>>;
 }
 
@@ -90,6 +99,7 @@ export interface Base {
   fatorYoung: number;       // parte da Young com as taxas de administração que ela retém
   areaGlebaHa: number;      // hectares da gleba; 0 quando não informada
   marketingTotal: number;   // orçamento de marketing em reais
+  desembolsosTotal: number; // soma dos outros desembolsos planejados
   obraTotal: number;
 }
 
@@ -114,6 +124,7 @@ export interface Series {
   marketing: number[];
   obra: number[];
   aporte: number[];                // dinheiro do investidor aplicado na obra em cada mês
+  desembolsos: number[];           // outros desembolsos planejados (área, outorga etc.)
   fluxoTerrenista: number[];       // o que o terrenista recebe, líquido (permuta financeira)
   fluxoInvestidor: number[];       // aporte (negativo) e recebimentos do investidor
   estoque: number[];               // taxa de condomínio ou associação dos lotes em estoque
@@ -139,6 +150,7 @@ export interface Totais {
   marketing: number;
   obra: number;
   aporte: number;
+  desembolsos: number;
   estoque: number;
   lucroBruto: number;
   overhead: number;
