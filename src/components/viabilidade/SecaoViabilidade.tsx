@@ -13,8 +13,30 @@ import { OrigemDosCriterios } from "./comuns";
 export function SecaoViabilidade({ glebaId }: { glebaId: string }) {
   const { data: viabilidades } = useViabilidadesDaGleba(glebaId);
   const { data: referencias } = useReferencias();
-  if (!viabilidades?.length) return null;
+  if (!viabilidades) return null; // ainda carregando
+  if (!viabilidades.length) return <ViabilidadeVazia glebaId={glebaId} />;
   return <ViabilidadesDaGleba glebaId={glebaId} viabilidades={viabilidades} referencias={referencias ?? null} />;
+}
+
+/* Estado vazio: a gleba ainda não tem viabilidade. Mostra a seção mesmo assim, para dar o atalho de criar
+   direto da gleba (o mesmo fluxo de /viabilidades?nova=<gleba>, que já pré-seleciona a gleba). */
+function ViabilidadeVazia({ glebaId }: { glebaId: string }) {
+  return (
+    <div className="mt-6">
+      <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+        <Calculator className="h-5 w-5 text-primary" />
+        Viabilidade
+      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/30 p-4">
+        <p className="text-sm text-muted-foreground">
+          Esta gleba ainda não tem viabilidade. Crie uma para estudar margem, exposição, payback, VPL e TIR — a área e a permuta já vêm do cadastro da gleba.
+        </p>
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/viabilidades?nova=${glebaId}`}><Plus className="mr-1 h-4 w-4" />Criar viabilidade</Link>
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 const resumo = (v: Viabilidade, r: Referencias | null) =>
