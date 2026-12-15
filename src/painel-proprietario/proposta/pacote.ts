@@ -55,6 +55,8 @@ export function montarPacote(p: Proposta, inst: Institucional, opcoes: { complet
       // Vão as que descontam (com percentual) e as que só constam nas condições (sem percentual), na ordem cadastrada.
       outras: (p.deducoes.outras ?? []).filter((o) => o.nome.trim() !== "" && (o.pct === null || o.pct > 0)).map((o) => ({ nome: o.nome, pct: o.pct, base: o.base })),
     },
+    // Marca que a página pode mostrar a ressalva da intermediação: pacote publicado antes de o bloco existir não a tem.
+    intermediacao: ve("condicoes.intermediacao"),
     cronograma: p.cronograma.map((e) => ({ nome: e.nome, meses: e.meses })),
     dataProposta: p.dataProposta,
     validade: p.validade,

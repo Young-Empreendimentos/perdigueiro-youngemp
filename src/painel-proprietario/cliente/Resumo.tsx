@@ -5,15 +5,19 @@ import { codigoDaProposta, dataBr, hectares, hojeIso, inteiro, m2, meses, mesCur
 import { indiceMes, mesDeIndice } from "../motor/motor";
 import { deducoesSemPercentual, fluxoFinanceira, impostoTotal, mesesLicenciamento, outrasDeducoes, referencia, REGIME_CURTO, ritmo } from "../proposta/calculo";
 import type { Contexto } from "./contexto";
+import { useTexto } from "./edicao";
 import { Logo } from "./pecas";
 
 export function Resumo({ c }: { c: Contexto }) {
   const { p, prRef } = c;
+  const tx = useTexto();
   const ref = referencia(p);
   const lic = mesesLicenciamento(p.cronograma);
   const base = indiceMes(p.dataProposta.slice(0, 7));
   const mes = (t: number | null) => (t === null ? "—" : mesCurto(mesDeIndice(base + t)));
   const comFinanceira = c.ve("fluxo") && c.ve("fluxo.financeira");
+  // A ressalva da intermediação sai com o mesmo texto da página (o da proposta, o do padrão ou o do sistema).
+  const comIntermediacao = p.intermediacao === true && c.ve("condicoes") && c.ve("condicoes.intermediacao");
   const cenarios = (["pessimista", "realista", "otimista"] as const).map((k) => ({ k, v: p.cenarios[k], f: fluxoFinanceira(p, ref, p.cenarios[k]) }));
   const sim = c.simulando ? fluxoFinanceira(p, c.a, c.venda) : null;
   const rSim = ritmo(c.venda, c.pr.lotes);
@@ -71,6 +75,9 @@ export function Resumo({ c }: { c: Contexto }) {
         {comFinanceira && ` Deduções na permuta financeira: taxa de administração de ${pct2(p.deducoes.taxaAdm)}, comissão de venda de ${pct2(p.deducoes.comissao)}, impostos de ${pct2(impostoTotal(p.deducoes))} (${REGIME_CURTO[p.deducoes.regime]})${outrasDeducoes(p.deducoes).map((o) => `, ${o.nome.toLowerCase()} de ${pct2(o.pct ?? 0)} ${o.base === "venda" ? "do valor da venda" : "do recebido"}`).join("")}.${deducoesSemPercentual(p.deducoes).length ? ` Sem percentual definido e fora destas projeções: ${deducoesSemPercentual(p.deducoes).map((o) => o.nome.toLowerCase()).join(", ")}.` : ""}`}
         {comFinanceira && p.distratos ? " A projeção considera distratos estimados: parte das vendas é desfeita e o lote é vendido de novo." : ""}
       </p>
+      {comIntermediacao && (
+        <p className="resumo-nota"><strong>{tx("condicoes.intermediacao.titulo")}.</strong> {tx("condicoes.intermediacao.texto")}</p>
+      )}
 
       {sim && (
         <div className="resumo-sim">

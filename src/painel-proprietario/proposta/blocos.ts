@@ -41,6 +41,7 @@ export const BLOCOS: DefBloco[] = [
   { id: "condicoes.validade", secao: "condicoes", rotulo: "Validade da proposta" },
   { id: "condicoes.estrutura", secao: "condicoes", rotulo: "Estrutura jurídica" },
   { id: "condicoes.deducoes", secao: "condicoes", rotulo: "Deduções na permuta financeira" },
+  { id: "condicoes.intermediacao", secao: "condicoes", rotulo: "Intermediação do negócio", nota: "Ressalva: a comissão de quem intermediou o negócio da área é por conta do proprietário. Não é a comissão de venda dos lotes." },
   { id: "condicoes.comercializacao", secao: "condicoes", rotulo: "Comercialização" },
   { id: "condicoes.tributaria", secao: "condicoes", rotulo: "Assessoria tributária" },
   { id: "condicoes.avisos", secao: "condicoes", rotulo: "Avisos sobre os números" },

@@ -37,11 +37,18 @@ São três peças:
 
 ## Textos e deduções (pedidos de Eduardo em 01/12/2026, quarto lote)
 
-- **Todo texto da página é editável**: títulos, frases, rótulos de números, linhas de tabela, legendas e botões estão em `proposta/textos.ts` (267 textos). No padrão (tela "Padrão do painel") e em cada proposta (aba "Seções e textos", lista por seção, ou clicando no texto na prévia). Texto com valor da proposta usa variável entre chaves. Ficam de fora: a tela da senha, o resumo em PDF, os nomes dos tributos e o que vem do cadastro (nomes de etapas, de fases, de empreendimentos).
+- **Todo texto da página é editável**: títulos, frases, rótulos de números, linhas de tabela, legendas e botões estão em `proposta/textos.ts` (277 textos). No padrão (tela "Padrão do painel") e em cada proposta (aba "Seções e textos", lista por seção, ou clicando no texto na prévia). Texto com valor da proposta usa variável entre chaves. Ficam de fora: a tela da senha, o resumo em PDF (menos a ressalva da intermediação, que repete o texto da página), os nomes dos tributos e o que vem do cadastro (nomes de etapas, de fases, de empreendimentos).
 - Texto solto no código da página não entra mais: usar `<T k="…">` (editável com clique na prévia) ou `useTexto()` (rótulo de botão, régua ou atributo). Um teste confere que toda chave usada existe no cadastro.
 - **Outras deduções** (`deducoes.outras`): lista livre, cada uma com nome, percentual e base (valor da venda, no mês da venda, ou recebido, mês a mês). Entram antes da taxa de administração. O padrão traz **Marketing, 3% sobre o VGV**; painel gravado sem a lista ganha esse padrão ao ser lido. Aparecem nas condições e na planilha do fluxo.
 - Na planilha, as linhas se chamam "Participação" e "(=) Distribuição".
 - **Dedução sem percentual** (pedido de Eduardo em 02/12/2026): na lista de outras deduções, marcar "Sem %" grava `pct: null`. A dedução consta nas condições ("a apurar", com nota) e no rodapé da planilha, e **não desconta nada nas projeções**. Serve para o que é incerto, como o IPTU dos lotes em estoque.
+
+## Intermediação do negócio (pedido de Eduardo em 15/12/2026)
+
+- A proposta traz a ressalva de que **a comissão de intermediação do negócio é por conta do proprietário do terreno**. É a comissão de quem aproximou as partes (corretor ou imobiliária da área); não é a comissão de venda dos lotes, que é uma dedução da permuta financeira.
+- Bloco próprio `condicoes.intermediacao`, na seção Condições, logo depois das deduções: vale para as duas permutas, por isso não fica dentro de "Deduções na permuta financeira". Pode ser ocultado por proposta (negócio sem intermediário) e o texto pode ser alterado no padrão ou na proposta (`condicoes.intermediacao.titulo` e `.texto`).
+- O resumo em PDF repete a ressalva, com o mesmo texto da página.
+- **Só aparece em página publicada a partir desta mudança.** O pacote novo leva a marca `intermediacao`; pacote publicado antes não tem a marca e a página não mostra o bloco (regra 7: o que está com o proprietário não muda). Para a ressalva entrar numa proposta já publicada, um administrador reabre o painel e publica de novo. Até lá, a prévia do painel mostra o bloco e a página no ar não.
 
 ## Mapa dos empreendimentos (pedido de Eduardo em 02/12/2026)
 
