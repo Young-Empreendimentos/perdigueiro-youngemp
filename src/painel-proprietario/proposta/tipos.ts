@@ -183,10 +183,13 @@ export interface PacoteCliente {
   cenarios: Record<Cenario, CenarioVenda>;
   distratos?: Distratos | null; // nulo ou ausente = sem distratos
   deducoes: Deducoes;
+  /* Ressalva da comissão de intermediação do negócio (bloco condicoes.intermediacao). Ausente = página publicada antes
+     de o bloco existir (15/12/2026): o que já estava com o proprietário não ganha a ressalva sem publicar de novo. */
+  intermediacao?: boolean;
   cronograma: Etapa[];
   dataProposta: string;
   validade: string;
-  mercado: { nome: string; data: string; amostras: Amostra[] } | null;
+  mercado:{ nome: string; data: string; amostras: Amostra[] } | null;
   aderencia: Aderencia;
   regularizacoes: Regularizacao[];
   custos: { porM2: number | null; porLote: number | null; cidadeReferencia: string; obrasEspeciais: number; notaObrasEspeciais: string } | null;

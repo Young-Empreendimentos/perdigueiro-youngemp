@@ -408,7 +408,7 @@ describe("pacote do proprietário", () => {
   it("tem exatamente os campos previstos", () => {
     expect(Object.keys(montarPacote(p, INSTITUCIONAL_PADRAO)).sort()).toEqual([
       "aderencia", "aproveitamento", "areaGlebaM2", "cenarios", "cidade", "cronograma", "custos", "dataProposta",
-      "deducoes", "distratos", "ficticia", "fases", "gleba", "institucional", "ipcaAno", "lat", "lng", "mercado", "nome", "ocultas", "permutaPct", "proprietario",
+      "deducoes", "distratos", "ficticia", "fases", "gleba", "institucional", "intermediacao", "ipcaAno", "lat", "lng", "mercado", "nome", "ocultas", "permutaPct", "proprietario",
       "regularizacoes", "responsavel", "slug", "tamanhoLote", "textos", "tipo", "validade", "valorM2", "versao",
     ].sort());
     // O institucional vai sem os textos e as seções ocultas do padrão (os textos já vão juntados em `textos`).
@@ -437,6 +437,16 @@ describe("pacote do proprietário", () => {
     expect(previa.mercado).not.toBeNull();
     expect(previa.custos).not.toBeNull();
     expect(previa.ocultas).toEqual(["mercado", "proposta.custos"]);
+  });
+  it("ressalva da intermediação: vai marcada no pacote novo; oculta, não vai; a prévia com edição recebe", () => {
+    expect(montarPacote(p, INSTITUCIONAL_PADRAO).intermediacao).toBe(true);
+    expect(montarPacote({ ...p, ocultas: ["condicoes.intermediacao"] }, INSTITUCIONAL_PADRAO).intermediacao).toBe(false);
+    expect(montarPacote({ ...p, ocultas: ["condicoes"] }, INSTITUCIONAL_PADRAO).intermediacao).toBe(false);
+    expect(montarPacote({ ...p, ocultas: ["condicoes.intermediacao"] }, INSTITUCIONAL_PADRAO, { completo: true }).intermediacao).toBe(true);
+    // O texto diz de quem é a comissão e a separa da comissão de venda dos lotes, que é uma dedução da permuta financeira.
+    expect(textoPadrao("condicoes.intermediacao.texto")).toContain("responsabilidade do proprietário do terreno");
+    expect(textoPadrao("condicoes.intermediacao.texto")).toContain("não se confunde com a comissão de venda dos lotes");
+    expect(BLOCOS.map((b) => b.id)).toContain("condicoes.intermediacao");
   });
   it("custos de obra ficam ocultos por padrão", () => {
     expect(montarPacote(p, INSTITUCIONAL_PADRAO).custos).toBeNull();

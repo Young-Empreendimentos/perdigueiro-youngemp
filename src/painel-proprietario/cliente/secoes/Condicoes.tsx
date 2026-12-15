@@ -1,4 +1,5 @@
-/* Condições da proposta: validade, estruturas jurídicas, deduções, comercialização, assessoria tributária e avisos.
+/* Condições da proposta: validade, estruturas jurídicas, deduções, intermediação do negócio, comercialização,
+   assessoria tributária e avisos.
    Os textos padrão vêm da carta-proposta modelo de novos negócios (ver proposta/textos.ts). */
 import { dataBr, pct, pct2 } from "../../formato";
 import { deducoesSemPercentual, impostoTotal, NOME_REGIME, outrasDeducoes } from "../../proposta/calculo";
@@ -73,6 +74,14 @@ export function Condicoes({ p }: { p: PacoteCliente }) {
           : i.irpjAdicional > 0 && <p className="rodape-tabela">¹ <T k="condicoes.deducoes.nota-adicional" /></p>}
         {semPercentual.length > 0 && <p className="rodape-tabela">² <T k="condicoes.deducoes.nota-sem-percentual" /></p>}
       </Bloco>
+
+      {/* Só em página publicada depois de o bloco existir (ver PacoteCliente.intermediacao). */}
+      {p.intermediacao && (
+        <Bloco id="condicoes.intermediacao" className="bloco prosa">
+          <T k="condicoes.intermediacao.titulo" como="h3" />
+          <T k="condicoes.intermediacao.texto" como="p" />
+        </Bloco>
+      )}
 
       <Bloco id="condicoes.comercializacao" className="bloco prosa">
         <T k="condicoes.comercializacao.titulo" como="h3" />
